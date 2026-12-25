@@ -3,27 +3,32 @@
 > Русская версия: [ROADMAP.ru.md](ROADMAP.ru.md)
 
 ## Context
+
 HomeFit is live at https://homefit-ai-coach.netlify.app.
 
 Stack: Expo SDK 58 (React Native + web), Zustand, Supabase (Postgres + Row Level Security + Edge Function `ai-coach`), Google Gemini, YouTube Data API, Netlify.
 
 What already exists:
+
 - 42 Jest tests;
 - an AI safety layer: `src/domain/safety.ts`, `sanitizeWorkout`/`sanitizeExercises`;
 - a local button-based "control panel" for deploys: `tools/control-panel`.
 
 Goal: turn HomeFit into a portfolio project for university applications and a public GitHub repository.
+
 - **Language:** English first, with a full Russian copy.
 - **Timeline:** a 1–2 month scope compressed into 2–3 weeks.
 - **Focus:** engineering quality, real users and AI evaluation research.
 
 Ground rules:
+
 - The project owner does not type terminal commands. Everything runs through control-panel buttons or is done by Claude.
 - Secrets (Supabase token, Gemini and YouTube keys) never go into git, into the website or into chat.
 - AI plan changes apply only after the user taps "Apply".
 - Make a backup before every stage.
 
 What is missing for a strong portfolio:
+
 - git history, `LICENSE`, CI, linting;
 - an English UI;
 - e2e tests in the repo;
@@ -32,6 +37,7 @@ What is missing for a strong portfolio:
 - architecture docs.
 
 Known debt:
+
 - The Edge Function has no tests (Deno is not installed).
 - No store tests: `finishWorkout` for custom workouts, stale proposals.
 - "fetch failed" network errors in the control panel are not retried.
@@ -43,6 +49,7 @@ Known debt:
 ## Week 1 — foundation and GitHub
 
 ### Stage 0. Repository and hygiene (days 1–2)
+
 - Install portable **Git** (`C:\Users\User\tools\git`) plus **GitHub CLI** or GitHub Desktop. Sign in to GitHub through the browser.
 - `.gitignore` must cover `.env`, `tools/control-panel/local-state.json`, `.netlify/`, `supabase/.temp/`, `dist/`, `node_modules/`, `.expo/`.
 - `tools/check-secrets.mjs` scans tracked files for `sbp_`, `AIza`, `service_role` and `eyJ…` tokens. It blocks every push.
@@ -52,6 +59,7 @@ Known debt:
 - Control panel: a "📤 Push to GitHub" button. It runs fixed git commands, validates the commit message and runs the secret check first.
 
 ### Stage 1. CI/CD and tests (days 3–5)
+
 - **GitHub Actions** `ci.yml`: `npm ci` → `lint` → `tsc` → `jest --coverage` → `expo export -p web`. Badges in the README.
 - **Deploys:**
   - Netlify connected to GitHub: a preview for every PR, production from `main`.
@@ -74,6 +82,7 @@ Known debt:
 - Coverage targets: domain ≥ 90%, overall ≥ 70%.
 
 ### Stage 2. Reliability and security (days 6–7)
+
 - Control panel: retry `fetch` 3 times with backoff.
 - Edge Function:
   - prompt-injection hardening: user text is passed to the model as data only;
@@ -90,6 +99,7 @@ Known debt:
 ## Week 2 — product and real users
 
 ### Stage 3. English UI and accessibility (days 8–9)
+
 - All UI strings move to `src/i18n/{ru,en}.ts`, read through a `useT()` hook. Language switcher in Profile; the browser language is the default.
 - Exercise catalog (57 items): add `nameEn/stepsEn/tipsEn`. Regenerate `exercises.json` with `tools/gen-exercises.mjs`.
 - The AI answers in the UI language: a `lang` field in requests.
@@ -99,6 +109,7 @@ Known debt:
   - axe checks in Playwright.
 
 ### Stage 4. New features (days 10–12)
+
 1. **PWA**: manifest, icons, service worker with an offline shell.
 2. **Reminders**: Notification API on the web, `expo-notifications` on Android.
 3. **Share a custom workout** by link: base64 in the URL, validated with `normalizeCustomExercise`.
@@ -110,6 +121,7 @@ Known debt:
 6. **Light/dark theme.**
 
 ### Stage 5. Real users (days 12–14, then ongoing)
+
 - **Landing page** at `/about`: features, screenshots, GIF, "Open app" and "GitHub" buttons.
 - **Privacy-friendly analytics** (PostHog EU or Plausible), explained to the owner first.
   - Events: onboarding completed, workout started/finished, AI variant applied.
@@ -123,7 +135,9 @@ Known debt:
 ## Week 3 — AI research, scaling, presentation
 
 ### Stage 6. AI quality research (days 15–17)
-Research question: *how safely does an LLM write workouts, and how many errors does the validation layer catch?*
+
+Research question: _how safely does an LLM write workouts, and how many errors does the validation layer catch?_
+
 - `research/scenarios.json`: 60 profiles (level, equipment, health limits, pain today) × `plan`, `adapt`, `technique`.
 - `research/run-eval.mjs` (a control-panel button) writes a CSV with these metrics:
   - valid JSON;
@@ -135,6 +149,7 @@ Research question: *how safely does an LLM write workouts, and how many errors d
 - Report `docs/research.md` (EN + RU): hypothesis, method, tables, charts, conclusions, limitations.
 
 ### Stage 7. Scaling (days 18–19)
+
 - **Database:**
   - indexes for real queries;
   - `pg_cron` cleanup of `ai_logs` older than 30 days;
@@ -148,6 +163,7 @@ Research question: *how safely does an LLM write workouts, and how many errors d
 - Split `src/lib/ai.ts` and the Edge Function into per-action modules (`plan`, `chat`, `review`, `technique`, `videos`) without changing behavior.
 
 ### Stage 8. Portfolio presentation (days 20–21)
+
 - **README.md** (EN) + **README.ru.md**:
   - pitch;
   - live demo link and GIF;
@@ -172,6 +188,7 @@ Research question: *how safely does an LLM write workouts, and how many errors d
 ---
 
 ## Verification after every stage
+
 1. Control panel "Check app" (tsc + jest + lint) and "Check AI" pass.
 2. GitHub CI is green and the Netlify preview opens.
 3. The Playwright new-user scenario passes in a clean browser with no 4xx/5xx errors.
@@ -179,4 +196,5 @@ Research question: *how safely does an LLM write workouts, and how many errors d
 5. A short plain-language report to the owner.
 
 ## Prompts for future Claude Code sessions
+
 Open Claude Code in `C:\Users\User\Projects\homefit`. The Russian prompts for each stage are in [ROADMAP.ru.md](ROADMAP.ru.md#промпты-для-будущих-сессий).

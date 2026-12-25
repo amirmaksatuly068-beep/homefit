@@ -1,5 +1,24 @@
 # HomeFit — тренировки дома и на турнике с ИИ-тренером
 
+[![CI](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/ci.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/ci.yml)
+[![Deploy site](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/deploy-site.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/deploy-site.yml)
+[![Live smoke test](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/e2e-nightly.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/e2e-nightly.yml)
+![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**Демо:** https://homefit-ai-coach.netlify.app
+
+## Проверки качества
+
+| Что                 | Как                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| Линтер, типы, стиль | ESLint, TypeScript, Prettier — в каждом push (GitHub Actions)                             |
+| Unit-тесты          | 93 теста Jest: домен, стор, клиент ИИ, логика серверной функции; покрытие ≈ 89%           |
+| E2E                 | Playwright: новый пользователь проходит анкету → ИИ-план → конструктор → чат (ИИ замокан) |
+| Живой сайт          | Каждую ночь тот же сценарий на продакшене с настоящим ИИ                                  |
+| Защита данных       | `supabase/tests/rls.sql`: 12 проверок, что пользователи не видят чужие данные             |
+| Секреты             | `tools/check-secrets.mjs` блокирует push с ключами                                        |
+
 Приложение для Android и iOS (React Native + Expo). Тренировки с гирями, гантелями,
 на турнике и брусьях для новичков, среднего уровня и профи. ИИ-тренер (Google Gemini)
 составляет план и подстраивает каждую тренировку под самочувствие, свободное время
@@ -115,6 +134,7 @@ npm run build:apk
 установите приложение. Этой ссылкой можно поделиться с друзьями-тестировщиками.
 
 Ключи Supabase для облачной сборки добавьте как переменные окружения EAS:
+
 ```
 eas env:create --name EXPO_PUBLIC_SUPABASE_URL --value https://... --environment preview --environment production --visibility plaintext
 eas env:create --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value ... --environment preview --environment production --visibility plaintext
@@ -130,6 +150,7 @@ eas env:create --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value ... --environment pr
 `android.package`.
 
 ### Google Play
+
 1. Аккаунт Google Play Console ($25 один раз): https://play.google.com/console
 2. `npm run build:android`: EAS соберёт `.aab` и сам создаст ключ подписи.
 3. Первый раз загрузите `.aab` вручную во «Внутреннее тестирование», дальше можно
@@ -138,6 +159,7 @@ eas env:create --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value ... --environment pr
    «Безопасность данных» и возрастной рейтинг.
 
 ### App Store (Mac не нужен)
+
 1. Аккаунт Apple Developer ($99 в год): https://developer.apple.com
 2. `npm run build:ios`: EAS попросит войти в Apple ID и сам создаст сертификаты.
 3. `npm run submit:ios`: сборка уйдёт в App Store Connect, потом в TestFlight.

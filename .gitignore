@@ -25,3 +25,4 @@ npm-debug.*
 .DS_Store
 
 .netlify/
+dist-e2e/

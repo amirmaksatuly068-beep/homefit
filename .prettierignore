@@ -4,3 +4,6 @@ node_modules
 coverage
 package-lock.json
 supabase/functions/ai-coach/exercises.json
+dist-e2e
+playwright-report
+test-results

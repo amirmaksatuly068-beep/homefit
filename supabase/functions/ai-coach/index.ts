@@ -4,8 +4,25 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 // Список упражнений сервера (id → название). Названия берём отсюда, а не из запроса.
 import EXERCISES from './exercises.json' with { type: 'json' };
+import {
+  AI_ACTIONS,
+  RETRYABLE_STATUSES,
+  type Video,
+  buildModelChain,
+  buildPayload,
+  cleanChanges,
+  extractGeminiText,
+  filterWorkout,
+  isCacheFresh,
+  isKnownAction,
+  parseYoutubeItems,
+  pickSwap,
+  pickVideoIds,
+  techniqueVideoQuery,
+} from './logic.ts';
 
 const EX = EXERCISES as Record<string, { name: string; equipment?: string; easier?: string; harder?: string }>;
+const isKnownExercise = (id: string) => Object.hasOwn(EX, id);
 
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 // gemini-2.5-flash закрыт для новых ключей (декабрь 2026), Google рекомендует gemini-3.5-flash-lite
@@ -15,8 +32,6 @@ const DAILY_LIMIT = Number(Deno.env.get('AI_DAILY_LIMIT') ?? '40');
 // Общий дневной предел поисков YouTube на весь проект (бесплатная квота ~100) и на одного человека
 const YOUTUBE_DAILY_LIMIT = Number(Deno.env.get('YOUTUBE_DAILY_LIMIT') ?? '80');
 const YOUTUBE_USER_DAILY_LIMIT = Number(Deno.env.get('YOUTUBE_USER_DAILY_LIMIT') ?? '15');
-// Какие действия считаются запросами к ИИ (видео — отдельно)
-const AI_ACTIONS = ['plan', 'adapt', 'chat', 'review', 'technique'];
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -222,21 +237,6 @@ no_equipment (нет нужного инвентаря), space (мало мес�
 const YOUTUBE_API_KEY = Deno.env.get('YOUTUBE_API_KEY') ?? '';
 const VIDEO_CACHE_DAYS = 30;
 
-interface Video {
-  title: string;
-  url: string;
-  channel?: string;
-}
-
-function decodeEntities(s: string) {
-  return s
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-}
-
 /**
  * Ищет видео с техникой на YouTube. Результат кэшируется в таблице video_cache на 30 дней,
  * чтобы не тратить бесплатный лимит YouTube API (~100 поисков в сутки).
@@ -246,7 +246,7 @@ function decodeEntities(s: string) {
 async function findVideos(admin: any, userId: string, key: string, query: string): Promise<Video[]> {
   const cacheKey = key.slice(0, 100);
   const { data: cached } = await admin.from('video_cache').select('videos, updated_at').eq('key', cacheKey).maybeSingle();
-  if (cached && Date.now() - new Date(cached.updated_at).getTime() < VIDEO_CACHE_DAYS * 86400000) return cached.videos as Video[];
+  if (cached && isCacheFresh(cached.updated_at, Date.now(), VIDEO_CACHE_DAYS)) return cached.videos as Video[];
   if (!YOUTUBE_API_KEY) return [];
   // Квота YouTube общая на весь проект: ограничиваем поиски в сутки (всего и на человека)
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
@@ -277,15 +277,7 @@ async function findVideos(admin: any, userId: string, key: string, query: string
       console.warn('YouTube', res.status, (await res.text()).slice(0, 300));
       return [];
     }
-    const data = await res.json();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const videos: Video[] = (data.items ?? [])
-      .filter((it: any) => it?.id?.videoId)
-      .map((it: any) => ({
-        title: decodeEntities(String(it.snippet?.title ?? 'Видео')).slice(0, 120),
-        url: `https://www.youtube.com/watch?v=${it.id.videoId}`,
-        channel: decodeEntities(String(it.snippet?.channelTitle ?? '')).slice(0, 60),
-      }));
+    const videos = parseYoutubeItems(await res.json());
     if (videos.length) await admin.from('video_cache').upsert({ key: cacheKey, videos, updated_at: new Date().toISOString() });
     return videos;
   } catch (e) {
@@ -295,7 +287,7 @@ async function findVideos(admin: any, userId: string, key: string, query: string
 }
 
 // Если Google отключит модель или она перегружена, пробуем следующую из списка.
-const MODEL_CHAIN = [...new Set([GEMINI_MODEL, ...FALLBACK_MODELS])];
+const MODEL_CHAIN = buildModelChain(GEMINI_MODEL, FALLBACK_MODELS);
 
 async function callGemini(system: string, payload: unknown, schema: unknown, temperature = 0.4) {
   const body = JSON.stringify({
@@ -309,7 +301,6 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
   });
   // 404 — модель отключена; 429/500/503/504 — модель перегружена или кончилась её квота.
   // В обоих случаях пробуем следующую модель, а если заняты все — ещё один круг через 2 секунды.
-  const RETRYABLE = new Set([404, 429, 500, 503, 504]);
   let res: Response | null = null;
   outer: for (let round = 0; round < 2; round++) {
     if (round) await new Promise((r) => setTimeout(r, 2000));
@@ -319,24 +310,16 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
         body,
       });
-      if (!RETRYABLE.has(res.status)) break outer;
+      if (!RETRYABLE_STATUSES.has(res.status)) break outer;
       console.warn(`Gemini model ${model} answered ${res.status}, trying next`);
       await res.body?.cancel();
     }
   }
   if (!res || !res.ok) throw new Error(`Gemini ${res?.status}: ${(await res?.text())?.slice(0, 500)}`);
   const data = await res.json();
-  const text: string | undefined = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('');
+  const text = extractGeminiText(data);
   if (!text) throw new Error('Empty Gemini response');
   return JSON.parse(text);
-}
-
-// Серверная проверка: оставляем только упражнения из присланного каталога.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function filterWorkout(w: any, allowed: Set<string>) {
-  if (!w || !Array.isArray(w.exercises)) return w;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { ...w, exercises: w.exercises.filter((e: any) => allowed.has(e?.exerciseId)) };
 }
 
 Deno.serve(async (req) => {
@@ -361,7 +344,7 @@ Deno.serve(async (req) => {
     .from('ai_logs')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
-    .in('action', AI_ACTIONS)
+    .in('action', [...AI_ACTIONS])
     .gte('created_at', since);
 
   let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -371,13 +354,13 @@ Deno.serve(async (req) => {
     return json({ error: 'bad json' }, 400);
   }
   const action = body?.action;
-  if (![...AI_ACTIONS, 'videos'].includes(action)) return json({ error: 'unknown action' }, 400);
+  if (!isKnownAction(action)) return json({ error: 'unknown action' }, 400);
 
   // Видео ищем только для упражнений из списка сервера (название — тоже из списка).
   // Лимит ИИ не тратится; поиски YouTube ограничены отдельно (внутри findVideos).
   if (action === 'videos') {
     const id = String(body.exerciseId ?? '');
-    const ex = Object.hasOwn(EX, id) ? EX[id] : null;
+    const ex = isKnownExercise(id) ? EX[id] : null;
     if (!ex) return json({ videos: [] });
     return json({ videos: await findVideos(admin, userId, id, `${ex.name} техника выполнения`) });
   }
@@ -387,19 +370,7 @@ Deno.serve(async (req) => {
   if (!Array.isArray(body.catalog) || body.catalog.length === 0) return json({ error: 'empty catalog' }, 400);
 
   const allowed = new Set<string>(body.catalog.map((c: { id: string }) => c.id));
-  const payload = { ...body };
-  delete payload.action;
-  if (Array.isArray(payload.messages)) {
-    payload.messages = payload.messages.slice(-20).map((m: { role?: string; text?: string }) => ({
-      role: m.role === 'coach' ? 'coach' : 'user',
-      text: String(m.text ?? '').slice(0, 2000),
-    }));
-  }
-
-  // Проверка изменений плана: только упражнения из каталога (окончательная проверка — в приложении)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const cleanChanges = (changes: any) =>
-    (Array.isArray(changes) ? changes : []).slice(0, 7).map((c) => ({ ...c, exercises: filterWorkout(c, allowed)?.exercises ?? [] }));
+  const payload = buildPayload(body);
 
   try {
     let result;
@@ -411,8 +382,7 @@ Deno.serve(async (req) => {
       result = { workout: filterWorkout(out.workout, allowed) };
     } else if (action === 'chat') {
       const out = await callGemini(SYSTEM_CHAT, payload, CHAT_SCHEMA, 0.6);
-      const ids: string[] = [...(body.focusExerciseId ? [String(body.focusExerciseId)] : []), ...(out.videoExerciseIds ?? [])];
-      const uniq = [...new Set(ids)].filter((id) => Object.hasOwn(EX, id)).slice(0, 2);
+      const uniq = pickVideoIds(body.focusExerciseId, out.videoExerciseIds, isKnownExercise);
       const videos = await Promise.all(
         uniq.map(async (id) => {
           const name = EX[id].name;
@@ -423,21 +393,15 @@ Deno.serve(async (req) => {
         reply: String(out.reply ?? '').slice(0, 4000),
         videos,
         changeSummary: out.changeSummary ?? null,
-        changes: cleanChanges(out.changes),
+        changes: cleanChanges(out.changes, allowed),
       };
     } else if (action === 'technique') {
       const id = String(body.exerciseId ?? '');
-      if (!Object.hasOwn(EX, id)) return json({ error: 'unknown exercise' }, 400);
+      if (!isKnownExercise(id)) return json({ error: 'unknown exercise' }, 400);
       const out = await callGemini(SYSTEM_TECHNIQUE, { ...payload, exercise: { id, ...EX[id] } }, TECHNIQUE_SCHEMA, 0.5);
-      const swap =
-        out.swapExerciseId && allowed.has(out.swapExerciseId) && Object.hasOwn(EX, out.swapExerciseId) && out.swapExerciseId !== id
-          ? String(out.swapExerciseId)
-          : null;
+      const swap = pickSwap(out.swapExerciseId, id, allowed, isKnownExercise);
       // Видео по варианту. Ключ кэша — нормализованный запрос, его составил ИИ, а не пользователь.
-      const query = String(out.videoQuery || out.variantName || EX[id].name)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 80);
+      const query = techniqueVideoQuery(out, EX[id].name);
       const videos = swap
         ? await findVideos(admin, userId, swap, `${EX[swap].name} техника выполнения`)
         : await findVideos(admin, userId, 'q:' + query.toLowerCase(), query);
@@ -447,7 +411,7 @@ Deno.serve(async (req) => {
       result = {
         message: String(out.message ?? '').slice(0, 1000),
         changeSummary: out.changeSummary ?? null,
-        changes: cleanChanges(out.changes),
+        changes: cleanChanges(out.changes, allowed),
       };
     }
     await admin.from('ai_logs').insert({ user_id: userId, action, ok: true, request: payload, response: result });

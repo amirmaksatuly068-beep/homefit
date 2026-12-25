@@ -28,7 +28,12 @@ import { todayStr, uid } from './utils';
 const AI_TIMEOUT_MS = 30000;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, rej) => {
+    timer = setTimeout(() => rej(new Error('timeout')), ms);
+  });
+  // Таймер снимаем сразу после ответа, чтобы он не висел в памяти
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
 function catalogFor(profile: Profile, blocked: CheckIn['painAreas'] = []) {

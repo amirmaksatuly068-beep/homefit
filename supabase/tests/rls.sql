@@ -1,0 +1,117 @@
+-- HomeFit: Row Level Security test.
+-- Two fake users (A and B) are created, each writes data, and we check that nobody can
+-- read, change or forge another user's rows. Runs as one DO block and ALWAYS ends with an
+-- exception, so every change is rolled back and the database is left untouched:
+--   RLS_TEST_OK: <n> checks   → all good
+--   RLS_TEST_FAIL: <reason>   → a hole in the protection
+-- Run: Control panel → «Проверить защиту данных» (Supabase Management API, database/query).
+do $$
+declare
+  a uuid := gen_random_uuid();
+  b uuid := gen_random_uuid();
+  n int;
+  checks int := 0;
+  blocked boolean;
+begin
+  -- setup as the admin (owner) role
+  insert into auth.users (id, aud, role) values (a, 'authenticated', 'authenticated'), (b, 'authenticated', 'authenticated');
+  insert into public.ai_logs (user_id, action) values (a, 'rls-test');
+  insert into public.video_cache (key) values ('rls-test-' || a);
+
+  -- ── user A writes own data ──
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public.profiles (user_id, data) values (a, '{"name":"A"}');
+  insert into public.workout_logs (id, user_id, data) values ('rls-a-1', a, '{}');
+  select count(*) into n from public.ai_logs where user_id = a;
+  if n <> 1 then raise exception 'RLS_TEST_FAIL: A cannot read own ai_logs (%)', n; end if;
+  checks := checks + 1;
+
+  -- A must not create rows in B's name
+  blocked := false;
+  begin
+    insert into public.profiles (user_id, data) values (b, '{"forged":true}');
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: A created a profile for B'; end if;
+  checks := checks + 1;
+
+  blocked := false;
+  begin
+    insert into public.workout_logs (id, user_id, data) values ('rls-forged', b, '{}');
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: A created a workout log for B'; end if;
+  checks := checks + 1;
+
+  -- users must not write the AI journal (only the server does) nor the video cache
+  blocked := false;
+  begin
+    insert into public.ai_logs (user_id, action) values (a, 'forged');
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: a user wrote ai_logs'; end if;
+  checks := checks + 1;
+
+  blocked := false;
+  begin
+    select count(*) into n from public.video_cache;
+    if n = 0 then blocked := true; end if;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: a user can read video_cache'; end if;
+  checks := checks + 1;
+
+  -- ── user B ──
+  set local role postgres;
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  select count(*) into n from public.profiles where user_id = a;
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: B sees A''s profile'; end if;
+  checks := checks + 1;
+
+  select count(*) into n from public.workout_logs where user_id = a;
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: B sees A''s workouts'; end if;
+  checks := checks + 1;
+
+  select count(*) into n from public.ai_logs where user_id = a;
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: B sees A''s AI journal'; end if;
+  checks := checks + 1;
+
+  update public.profiles set data = '{"hacked":true}' where user_id = a;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: B changed A''s profile'; end if;
+  checks := checks + 1;
+
+  delete from public.workout_logs where user_id = a;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: B deleted A''s workouts'; end if;
+  checks := checks + 1;
+
+  -- ── not signed in at all (anon) ──
+  set local role postgres;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  set local role anon;
+  blocked := false;
+  begin
+    select count(*) into n from public.profiles;
+    if n = 0 then blocked := true; end if;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: anonymous visitor can read profiles'; end if;
+  checks := checks + 1;
+
+  -- ── A still sees exactly own data after B's attempts ──
+  set local role postgres;
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from public.profiles where data->>'name' = 'A';
+  if n <> 1 then raise exception 'RLS_TEST_FAIL: A''s profile was changed (%)', n; end if;
+  select count(*) into n from public.workout_logs;
+  if n <> 1 then raise exception 'RLS_TEST_FAIL: A sees % workout rows instead of 1', n; end if;
+  checks := checks + 1;
+
+  set local role postgres;
+  raise exception 'RLS_TEST_OK: % checks', checks;
+end $$;

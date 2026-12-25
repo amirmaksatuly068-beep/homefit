@@ -7,7 +7,17 @@ module.exports = defineConfig([
   expoConfig,
   prettier,
   {
-    ignores: ['dist/*', 'node_modules/*', '.expo/*', 'coverage/*', 'supabase/functions/**', 'tools/control-panel/index.html'],
+    ignores: [
+      'dist/*',
+      'dist-e2e/*',
+      'playwright-report/*',
+      'test-results/*',
+      'node_modules/*',
+      '.expo/*',
+      'coverage/*',
+      'supabase/functions/**',
+      'tools/control-panel/index.html',
+    ],
   },
   {
     rules: {
@@ -15,7 +25,12 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['tools/**/*.mjs', 'eslint.config.js'],
+    files: ['tools/**/*.mjs', 'e2e/**/*.mjs', 'eslint.config.js'],
     rules: { 'no-console': 'off' },
+  },
+  {
+    // jest.mock factories must use require()
+    files: ['**/__tests__/**/*.ts'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
 ]);

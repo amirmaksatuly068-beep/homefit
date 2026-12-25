@@ -1,0 +1,35 @@
+name: Nightly live smoke test
+
+# Opens the production site as a brand-new user with the real backend and AI (≈2 AI requests).
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test production
+        run: npx playwright test e2e/real-smoke.spec.ts
+        env:
+          E2E_BASE_URL: https://homefit-ai-coach.netlify.app
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

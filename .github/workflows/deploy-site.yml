@@ -1,0 +1,60 @@
+name: Deploy site
+
+# main → production (https://homefit-ai-coach.netlify.app); pull requests → preview link posted on the PR.
+# Needs secret NETLIFY_AUTH_TOKEN and variables NETLIFY_SITE_ID, EXPO_PUBLIC_SUPABASE_URL,
+# EXPO_PUBLIC_SUPABASE_ANON_KEY (public by design: the key only allows what Row Level Security allows).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', 'tools/**', 'supabase/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-site-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  deploy:
+    # forks have no access to secrets
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npx expo export -p web
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      - name: Deploy to production
+        if: github.event_name != 'pull_request'
+        run: npx --yes netlify-cli deploy --prod --dir dist --no-build --site "$NETLIFY_SITE_ID"
+      - name: Deploy preview
+        if: github.event_name == 'pull_request'
+        id: preview
+        run: |
+          npx --yes netlify-cli deploy --dir dist --no-build --site "$NETLIFY_SITE_ID" --alias "pr-${{ github.event.pull_request.number }}" --json > deploy.json
+          echo "url=$(node -p "require('./deploy.json').deploy_url")" >> "$GITHUB_OUTPUT"
+      - name: Comment preview link
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
+              body: `🔎 Preview: ${{ steps.preview.outputs.url }}`,
+            });

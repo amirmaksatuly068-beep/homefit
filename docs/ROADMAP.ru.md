@@ -1,6 +1,7 @@
 # HomeFit → портфолио-проект для поступления и GitHub: план на 3 недели
 
 ## Context
+
 HomeFit (`C:\Users\User\Projects\homefit`) уже работает и опубликован: https://homefit-ai-coach.netlify.app.
 Стек: Expo SDK 58 (React Native + web), Zustand, Supabase (Postgres + RLS + Edge Function `ai-coach`),
 Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой безопасности ИИ
@@ -8,22 +9,25 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 
 Пользователь хочет сделать из HomeFit проект для портфолио: для поступления в вузы и публикации на GitHub.
 Решения пользователя:
+
 - **язык**: английский основной + полная русская копия;
 - **срок**: план «на 1–2 месяца», сжатый в **2–3 недели**;
 - **акцент**: все три линии: инженерное качество, реальные пользователи, исследование ИИ.
 
 Правила, которые действуют всегда:
+
 - пользователь не вводит команды: всё делается кнопками Пульта или самим Claude;
 - секреты (токен Supabase, ключи Gemini и YouTube) никогда не попадают в git, в сайт и в чат;
 - изменения плана ИИ применяются только после «Применить»;
 - перед каждым этапом делается резервная копия.
 
 Чего сейчас не хватает для сильного портфолио:
+
 - нет git-истории, `LICENSE`, CI, линтера;
 - нет английской версии и e2e-тестов в репозитории;
 - нет PWA, мониторинга, аналитики;
 - нет замеров качества ИИ и документации архитектуры.
-Найденные долги:
+  Найденные долги:
 - серверная функция без тестов (Deno не установлен);
 - нет тестов стора (`finishWorkout` для своих тренировок, stale-предложения);
 - сетевые сбои «fetch failed» в Пульте без повторов;
@@ -35,6 +39,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 ## Неделя 1 — фундамент и GitHub
 
 ### Этап 0. Репозиторий и гигиена (день 1–2)
+
 - Поставить **Git** (portable, как Node: `C:\Users\User\tools\git`) и **GitHub CLI** или GitHub Desktop. Вход в GitHub — через браузер, как было с Netlify.
 - Проверить `.gitignore`: `.env`, `tools/control-panel/local-state.json`, `.netlify/`, `supabase/.temp/`, `dist/`, `node_modules/`, `.expo/`.
   Скрипт `tools/check-secrets.mjs` ищет `sbp_`, `AIza`, `service_role`, `eyJ…` в индексируемых файлах. Это блокирующая проверка перед каждым push.
@@ -44,6 +49,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 - Пульт: новая кнопка «📤 Отправить на GitHub» (`git add/commit/push` с проверкой секретов). Фиксированная команда, сообщение коммита — из поля с валидацией.
 
 ### Этап 1. CI/CD и тесты (день 3–5)
+
 - **GitHub Actions** `.github/workflows/ci.yml`: `npm ci` → `lint` → `tsc` → `jest --coverage` → `expo export -p web`. Значки в README.
 - **Деплой**:
   - Netlify подключить к GitHub: превью на каждый PR, прод с `main`. Сайт `homefit-ai-coach` уже есть, id в `.netlify/state.json`.
@@ -65,6 +71,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 - Цель покрытия: domain ≥ 90%, общее ≥ 70%.
 
 ### Этап 2. Надёжность и безопасность (день 6–7)
+
 - Пульт: `fetch` с повтором и паузой (3 попытки) в `testSession`/`callCoach`/`mgmt` (`tools/control-panel/server.mjs`).
 - Сервер ИИ:
   - защита от prompt injection: текст пользователя отдаётся модели только как данные, системный промпт это явно говорит;
@@ -81,6 +88,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 ## Неделя 2 — продукт и реальные пользователи
 
 ### Этап 3. Английский язык и доступность (день 8–9)
+
 - Вынести все строки экранов в `src/i18n/{ru,en}.ts`. `ru.ts` уже есть. Нужны хук `useT()` и переключатель языка в «Профиле»; язык по умолчанию — из браузера.
 - Каталог упражнений (`src/domain/exercises.ts`, 57 штук): добавить поля `nameEn/stepsEn/tipsEn` и перегенерировать `supabase/functions/ai-coach/exercises.json` (скрипт генерации положить в `tools/gen-exercises.mjs`).
 - ИИ отвечает на языке интерфейса: поле `lang` в запросе, промпты `SYSTEM_*` в `index.ts`.
@@ -90,6 +98,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
   - проверка axe в Playwright.
 
 ### Этап 4. Новые функции (день 10–12)
+
 1. **PWA**: manifest, иконки, service worker (офлайн-оболочка) — сайт можно поставить на телефон «как приложение».
 2. **Напоминания**: на web — Notification API для дня тренировки; на Android — `expo-notifications`.
 3. **Экспорт/импорт своих тренировок**: поделиться ссылкой с шаблоном (base64 в URL, проверка через `normalizeCustomExercise` из `src/domain/custom.ts`).
@@ -98,6 +107,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 6. **Тёмная/светлая тема** (`src/theme.ts`).
 
 ### Этап 5. Реальные пользователи (день 12–14, дальше фоном)
+
 - **Лендинг** на `/about`: что умеет, скриншоты, GIF, кнопки «Открыть» и «GitHub».
 - **Аналитика без персональных данных** (PostHog EU или Plausible). Сначала объяснить пользователю.
   События: анкета пройдена, тренировка начата/завершена, ИИ-вариант применён.
@@ -111,7 +121,9 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 ## Неделя 3 — исследование ИИ, масштабирование, оформление
 
 ### Этап 6. Исследование качества ИИ (день 15–17)
+
 Мини-исследование для портфолио: «Насколько безопасно LLM составляет тренировки и сколько ошибок ловит проверочный слой».
+
 - Набор `research/scenarios.json`: 60 профилей (уровни, инвентарь, ограничения по здоровью, боль сегодня) × действия `plan`, `adapt`, `technique`.
 - Скрипт `research/run-eval.mjs` (кнопка в Пульте): гоняет сценарии через Edge Function или напрямую по моделям из `MODEL_CHAIN` и пишет CSV. Метрики:
   - валидный JSON;
@@ -123,6 +135,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 - Отчёт `docs/research.md` (EN + RU): гипотеза, метод, таблицы, графики, выводы, ограничения. Можно превратить в доклад на школьную конференцию.
 
 ### Этап 7. Масштабирование (день 18–19)
+
 - **База**:
   - индексы под реальные запросы (`ai_logs(user_id, action, created_at)`, `video_cache(key)`);
   - очистка `ai_logs` старше 30 дней (`pg_cron`);
@@ -135,6 +148,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 - **Код**: разбить `src/lib/ai.ts` (333 строки) и `supabase/functions/ai-coach/index.ts` (399 строк) на модули по действиям (`plan`, `chat`, `review`, `technique`, `videos`).
 
 ### Этап 8. Оформление для портфолио (день 20–21)
+
 - **README.md** (EN) + **README.ru.md**:
   - что это и зачем;
   - демо-ссылка и GIF;
@@ -155,6 +169,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 ---
 
 ## Файлы (ключевые)
+
 - **Новые**:
   - `.github/workflows/{ci,deploy-function,e2e-nightly}.yml`, `e2e/*.spec.ts`, `playwright.config.ts`;
   - `supabase/functions/ai-coach/logic.ts` + тесты, `supabase/tests/rls.sql`;
@@ -169,6 +184,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
   - экраны в `app/`, `package.json`, `.gitignore`, `README.md`.
 
 ## Проверка (после каждого этапа)
+
 1. Кнопки Пульта «Проверить приложение» (tsc + jest + lint) и «Проверить ИИ» — зелёные.
 2. CI на GitHub зелёный, превью Netlify открывается.
 3. Playwright-сценарий нового пользователя в чистом браузере проходит (анкета → ИИ-план с меткой «ИИ» → конструктор с предупреждением → «Подстроить под меня» → чат), без 4xx/5xx в консоли.
@@ -178,6 +194,7 @@ Google Gemini, YouTube Data API, Netlify. Есть 42 jest-теста, слой 
 ---
 
 ## Промпты для будущих сессий
+
 Каждый вставлять в новый чат Claude Code, открытый в `C:\Users\User\Projects\homefit`.
 Общая шапка, её дописывать к каждому промпту:
 

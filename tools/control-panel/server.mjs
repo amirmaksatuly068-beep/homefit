@@ -506,15 +506,17 @@ const actions = {
 
   async check() {
     return startJob('Проверка приложения', async (log) => {
+      const lint = await run('npx eslint .', log, { timeoutMs: 300000 });
       const tsc = await run('npx tsc --noEmit', log, { timeoutMs: 300000 });
       const jest = await run('npx jest --ci', log, { timeoutMs: 300000 });
       const m = jest.out.match(/Tests:\s+(?:(\d+) failed, )?(\d+) passed, (\d+) total/);
       const failed = Number(m?.[1] ?? 0);
       const passed = Number(m?.[2] ?? 0);
-      const ok = tsc.code === 0 && jest.code === 0;
+      const ok = lint.code === 0 && tsc.code === 0 && jest.code === 0;
       saveState({ checkOk: ok });
       if (!ok) {
         const parts = [];
+        if (lint.code !== 0) parts.push('линтер нашёл замечания');
         if (tsc.code !== 0) parts.push('в коде есть ошибки типов');
         if (jest.code !== 0) parts.push(failed ? `не прошли ${failed} автотест(ов)` : 'автотесты не запустились');
         throw new HumanError(`Найдены проблемы: ${parts.join(' и ')}. Открой «Подробности» и покажи журнал Claude.`);
@@ -581,6 +583,36 @@ const actions = {
           technique: tech.technique ?? null,
         },
       };
+    });
+  },
+
+  /** Проверка защиты данных (RLS): supabase/tests/rls.sql создаёт двух тестовых пользователей и всё откатывает. */
+  async testRls() {
+    return startJob('Проверка защиты данных', async (log) => {
+      const ref = requireProject();
+      log('Создаю двух тестовых пользователей и пробую подсмотреть чужие данные (всё откатывается)…');
+      const sql = fs.readFileSync(path.join(ROOT, 'supabase', 'tests', 'rls.sql'), 'utf8');
+      let text = '';
+      try {
+        await mgmt('POST', `/projects/${ref}/database/query`, { query: sql });
+        text = 'no exception';
+      } catch (e) {
+        if (!(e instanceof HumanError)) throw e;
+        text = `${e.human} ${e.message}`;
+      }
+      const ok = text.match(/RLS_TEST_OK: (\d+) checks/);
+      if (ok) {
+        saveState({ rlsOk: true });
+        return `Защита данных работает ✅ (${ok[1]} проверок: никто не видит и не меняет чужие тренировки и анкету)`;
+      }
+      saveState({ rlsOk: false });
+      const fail = text.match(/RLS_TEST_FAIL: ([^"\\]+)/);
+      log(text.slice(0, 1000));
+      throw new HumanError(
+        fail
+          ? `Найдена дыра в защите: ${fail[1]}. Покажи это Claude.`
+          : 'Проверка не запустилась. Открой «Подробности» и покажи журнал Claude.',
+      );
     });
   },
 

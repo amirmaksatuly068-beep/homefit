@@ -18,13 +18,37 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json}\"",
     "check:secrets": "node tools/check-secrets.mjs",
-    "verify": "npm run lint \u0026\u0026 npm run typecheck \u0026\u0026 npm run format:check \u0026\u0026 jest --ci"
+    "verify": "npm run lint \u0026\u0026 npm run typecheck \u0026\u0026 npm run format:check \u0026\u0026 jest --ci",
+    "test:coverage": "jest --ci --coverage",
+    "build:e2e": "node e2e/build.mjs",
+    "test:e2e": "playwright test"
   },
   "jest": {
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/supabase/"
+      "/supabase/functions/",
+      "/e2e/"
+    ],
+    "collectCoverageFrom": [
+      "src/domain/**/*.ts",
+      "src/lib/ai.ts",
+      "src/store/**/*.ts",
+      "supabase/functions/ai-coach/logic.ts",
+      "!**/__tests__/**"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "statements": 80,
+        "branches": 65,
+        "functions": 80,
+        "lines": 85
+      }
+    },
+    "coverageReporters": [
+      "text",
+      "lcov",
+      "json-summary"
     ]
   },
   "dependencies": {
@@ -52,6 +76,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
