@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Button, Chip, Input, Label, P, Row, Scale, Screen, Stepper } from '../src/components/ui';
 import { CheckIn, HealthArea } from '../src/domain/types';
-import { HEALTH_LABEL, PAIN_AREAS } from '../src/i18n/ru';
+import { HEALTH_LABEL, PAIN_AREAS, useT } from '../src/i18n';
 import { painConflicts } from '../src/domain/custom';
 import { getExercise } from '../src/domain/exercises';
 import { recoveryWorkout } from '../src/domain/planner';
@@ -36,6 +36,7 @@ export default function CheckInScreen() {
   });
   const [loading, setLoading] = useState(false);
   const up = (patch: Partial<CheckIn>) => setC((prev) => ({ ...prev, ...patch }));
+  const { t } = useT();
 
   if (!workout || !profile) return null;
   const isCustom = workout.source === 'custom';
@@ -69,7 +70,9 @@ export default function CheckInScreen() {
       edges={['bottom']}
       footer={
         <Button
-          title={isCustom ? 'Начать' : loading ? (cloudEnabled ? 'ИИ подбирает тренировку…' : 'Подбираю…') : 'Подобрать тренировку'}
+          title={
+            isCustom ? t('common.start') : loading ? (cloudEnabled ? t('checkin.pickingAi') : t('checkin.picking')) : t('checkin.pick')
+          }
           icon="sparkles"
           loading={loading}
           onPress={submit}
@@ -77,28 +80,48 @@ export default function CheckInScreen() {
       }
     >
       <P muted style={{ marginBottom: 20 }}>
-        {isCustom
-          ? 'Это твоя тренировка — тренер её не меняет. Но если что-то сильно болит, предложим восстановление.'
-          : '30 секунд — и тренировка подстроится под твоё состояние сегодня.'}
+        {isCustom ? t('checkin.customHint') : t('checkin.hint')}
       </P>
 
-      <Label>Как спал?</Label>
-      <Scale value={c.sleep} onChange={(sleep) => up({ sleep })} labels={['плохо', 'отлично']} />
+      <Label>{t('checkin.sleep')}</Label>
+      <Scale
+        value={c.sleep}
+        onChange={(sleep) => up({ sleep })}
+        labels={[t('checkin.sleepLow'), t('checkin.sleepHigh')]}
+        label={t('checkin.sleep')}
+      />
       <View style={{ height: 20 }} />
 
-      <Label>Уровень энергии</Label>
-      <Scale value={c.energy} onChange={(energy) => up({ energy })} labels={['нет сил', 'заряжен']} />
+      <Label>{t('checkin.energy')}</Label>
+      <Scale
+        value={c.energy}
+        onChange={(energy) => up({ energy })}
+        labels={[t('checkin.energyLow'), t('checkin.energyHigh')]}
+        label={t('checkin.energy')}
+      />
       <View style={{ height: 20 }} />
 
-      <Label>Стресс</Label>
-      <Scale value={c.stress} onChange={(stress) => up({ stress })} labels={['спокоен', 'на пределе']} />
+      <Label>{t('checkin.stress')}</Label>
+      <Scale
+        value={c.stress}
+        onChange={(stress) => up({ stress })}
+        labels={[t('checkin.stressLow'), t('checkin.stressHigh')]}
+        label={t('checkin.stress')}
+      />
       <View style={{ height: 20 }} />
 
-      <Label>Крепатура (мышечная боль после тренировок)</Label>
-      <Scale value={c.soreness} onChange={(soreness) => up({ soreness })} from={0} to={10} labels={['нет', 'сильная']} />
+      <Label>{t('checkin.soreness')}</Label>
+      <Scale
+        value={c.soreness}
+        onChange={(soreness) => up({ soreness })}
+        from={0}
+        to={10}
+        labels={[t('checkin.sorenessLow'), t('checkin.sorenessHigh')]}
+        label={t('checkin.soreness')}
+      />
       <View style={{ height: 20 }} />
 
-      <Label>Что-то болит или беспокоит?</Label>
+      <Label>{t('checkin.pain')}</Label>
       <Row gap={8} style={{ flexWrap: 'wrap' }}>
         {PAIN_AREAS.map((a) => (
           <Chip key={a} label={HEALTH_LABEL[a]} color={colors.accent} selected={c.painAreas.includes(a)} onPress={() => togglePain(a)} />
@@ -106,31 +129,42 @@ export default function CheckInScreen() {
       </Row>
       {c.painAreas.length ? (
         <View style={{ marginTop: 16 }}>
-          <Label>Насколько сильно?</Label>
-          <Scale value={c.painLevel} onChange={(painLevel) => up({ painLevel })} from={0} to={10} labels={['слегка', 'очень сильно']} />
-          {c.painLevel >= 7 ? (
-            <Text style={{ color: colors.danger, marginTop: 8 }}>При сильной боли тренироваться не стоит — предложим восстановление.</Text>
-          ) : null}
+          <Label>{t('checkin.painLevel')}</Label>
+          <Scale
+            value={c.painLevel}
+            onChange={(painLevel) => up({ painLevel })}
+            from={0}
+            to={10}
+            labels={[t('checkin.painLow'), t('checkin.painHigh')]}
+            label={t('checkin.painLevel')}
+          />
+          {c.painLevel >= 7 ? <Text style={{ color: colors.danger, marginTop: 8 }}>{t('checkin.painWarning')}</Text> : null}
         </View>
       ) : null}
       <View style={{ height: 20 }} />
 
       {conflicts.length ? (
-        <Text style={{ color: colors.warning, marginBottom: 16 }}>
-          ⚠️ В твоей тренировке есть упражнения, которые нагружают то, что болит: {conflicts.join(', ')}. Будь осторожен или замени их
-          (кнопка «Подстроить под меня» в тренировке).
-        </Text>
+        <Text style={{ color: colors.warning, marginBottom: 16 }}>{t('checkin.conflicts', { list: conflicts.join(', ') })}</Text>
       ) : null}
 
-      <Label>Сколько есть времени сегодня?</Label>
-      <Stepper value={c.minutesAvailable} onChange={(m) => up({ minutesAvailable: m })} min={10} max={120} step={5} suffix="мин" />
+      <Label>{t('checkin.time')}</Label>
+      <Stepper
+        value={c.minutesAvailable}
+        onChange={(m) => up({ minutesAvailable: m })}
+        min={10}
+        max={120}
+        step={5}
+        suffix={t('common.min')}
+        label={t('checkin.time')}
+      />
       <View style={{ height: 20 }} />
 
-      <Label>Комментарий для тренера (необязательно)</Label>
+      <Label>{t('checkin.note')}</Label>
       <Input
         value={c.note}
         onChangeText={(note) => up({ note })}
-        placeholder="Например: болит горло, мало времени, хочу акцент на турник"
+        placeholder={t('checkin.notePlaceholder')}
+        accessibilityLabel={t('checkin.note')}
         multiline
         maxLength={300}
         style={{ minHeight: 70 }}

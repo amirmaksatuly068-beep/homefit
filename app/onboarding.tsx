@@ -2,9 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Button, Chip, ChoiceCard, H1, Input, Label, P, ProgressBar, Row, Screen, Stepper } from '../src/components/ui';
-import { MEDICAL_DISCLAIMER } from '../src/domain/safety';
+import { medicalDisclaimer } from '../src/domain/safety';
 import { Goal, HealthArea, Level, Profile } from '../src/domain/types';
-import { GOAL_LABEL, HEALTH_LABEL, LEVEL_HINT, LEVEL_LABEL } from '../src/i18n/ru';
+import { GOAL_LABEL, HEALTH_LABEL, LANGS, LEVEL_HINT, LEVEL_LABEL, useT } from '../src/i18n';
 import { generatePlan } from '../src/lib/ai';
 import { pushProfile } from '../src/lib/sync';
 import { useAppStore } from '../src/store/useAppStore';
@@ -48,6 +48,8 @@ export default function Onboarding() {
   const logs = useAppStore((s) => s.logs);
   const setProfile = useAppStore((s) => s.setProfile);
   const setPlan = useAppStore((s) => s.setPlan);
+  const setLanguage = useAppStore((s) => s.setLanguage);
+  const { t, lang } = useT();
 
   const [step, setStep] = useState(0);
   const [p, setP] = useState<Profile>(edit && existing ? existing : DEFAULT);
@@ -84,9 +86,9 @@ export default function Onboarding() {
       edges={['top', 'bottom']}
       footer={
         <Row gap={10}>
-          {step > 0 ? <Button title="Назад" variant="ghost" onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
+          {step > 0 ? <Button title={t('common.back')} variant="ghost" onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
           <Button
-            title={step === STEPS - 1 ? 'Составить план' : 'Далее'}
+            title={step === STEPS - 1 ? t('onb.build') : t('common.next')}
             onPress={next}
             disabled={!canNext}
             loading={loading}
@@ -96,25 +98,37 @@ export default function Onboarding() {
         </Row>
       }
     >
-      <ProgressBar value={(step + 1) / STEPS} />
+      <ProgressBar value={(step + 1) / STEPS} label={t('onb.progress', { step: step + 1, total: STEPS })} />
       <View style={{ height: 24 }} />
 
       {step === 0 && (
         <>
-          <H1>Добро пожаловать в HomeFit</H1>
+          <Row gap={8} style={{ marginBottom: 20 }}>
+            {LANGS.map((l) => (
+              <Chip key={l} label={t(`lang.${l}`)} selected={lang === l} onPress={() => setLanguage(l)} />
+            ))}
+          </Row>
+          <H1>{t('onb.welcome')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 24 }}>
-            Персональные тренировки дома и на турнике. ИИ-тренер подстроит план под твой уровень, инвентарь, самочувствие и время.
+            {t('onb.welcomeText')}
           </P>
-          <Label>Как тебя зовут?</Label>
-          <Input value={p.name} onChangeText={(name) => update({ name })} placeholder="Имя" autoFocus maxLength={30} />
+          <Label>{t('onb.nameLabel')}</Label>
+          <Input
+            value={p.name}
+            onChangeText={(name) => update({ name })}
+            placeholder={t('onb.namePlaceholder')}
+            accessibilityLabel={t('onb.nameLabel')}
+            autoFocus
+            maxLength={30}
+          />
         </>
       )}
 
       {step === 1 && (
         <>
-          <H1>Твой уровень</H1>
+          <H1>{t('onb.levelTitle')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 20 }}>
-            Честный ответ — безопасный и эффективный план.
+            {t('onb.levelText')}
           </P>
           {(['beginner', 'intermediate', 'advanced'] as Level[]).map((l) => (
             <ChoiceCard
@@ -131,20 +145,20 @@ export default function Onboarding() {
 
       {step === 2 && (
         <>
-          <H1>Мини-тест</H1>
+          <H1>{t('onb.testTitle')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 20 }}>
-            Сколько раз подряд ты можешь сделать с правильной техникой? Если не знаешь — оставь 0, план подстроится после первых тренировок.
+            {t('onb.testText')}
           </P>
           {(
             [
-              ['pullups', 'Подтягивания'],
-              ['pushups', 'Отжимания от пола'],
-              ['squats', 'Приседания'],
+              ['pullups', 'onb.pullups'],
+              ['pushups', 'onb.pushups'],
+              ['squats', 'onb.squats'],
             ] as const
           ).map(([key, label]) => (
             <View key={key} style={{ marginBottom: 20 }}>
-              <Label>{label}</Label>
-              <Stepper value={p.test[key]} onChange={(v) => update({ test: { ...p.test, [key]: v } })} max={200} />
+              <Label>{t(label)}</Label>
+              <Stepper value={p.test[key]} onChange={(v) => update({ test: { ...p.test, [key]: v } })} max={200} label={t(label)} />
             </View>
           ))}
         </>
@@ -152,9 +166,9 @@ export default function Onboarding() {
 
       {step === 3 && (
         <>
-          <H1>Цели</H1>
+          <H1>{t('onb.goalsTitle')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 20 }}>
-            Можно выбрать несколько. Первая — главная.
+            {t('onb.goalsText')}
           </P>
           <Row gap={8} style={{ flexWrap: 'wrap' }}>
             {(Object.keys(GOAL_LABEL) as Goal[]).map((g) => (
@@ -171,16 +185,16 @@ export default function Onboarding() {
 
       {step === 4 && (
         <>
-          <H1>Инвентарь</H1>
+          <H1>{t('onb.equipmentTitle')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 20 }}>
-            Отметь, что у тебя есть. Без инвентаря тоже можно — будем работать с весом тела.
+            {t('onb.equipmentText')}
           </P>
-          <Label>Турник и брусья</Label>
+          <Label>{t('onb.barsLabel')}</Label>
           <Row gap={8} style={{ flexWrap: 'wrap', marginBottom: 20 }}>
-            <Chip label="Турник" selected={eq.pullupBar} onPress={() => setEq({ pullupBar: !eq.pullupBar })} />
-            <Chip label="Брусья" selected={eq.dipBars} onPress={() => setEq({ dipBars: !eq.dipBars })} />
+            <Chip label={t('profile.bar')} selected={eq.pullupBar} onPress={() => setEq({ pullupBar: !eq.pullupBar })} />
+            <Chip label={t('profile.dips')} selected={eq.dipBars} onPress={() => setEq({ dipBars: !eq.dipBars })} />
           </Row>
-          <Label>Гири (кг)</Label>
+          <Label>{t('onb.kettlebellsLabel')}</Label>
           <Row gap={8} style={{ flexWrap: 'wrap', marginBottom: 20 }}>
             {KB_WEIGHTS.map((w) => (
               <Chip
@@ -191,7 +205,7 @@ export default function Onboarding() {
               />
             ))}
           </Row>
-          <Label>Гантели (кг, вес одной)</Label>
+          <Label>{t('onb.dumbbellsLabel')}</Label>
           <Row gap={8} style={{ flexWrap: 'wrap' }}>
             {DB_WEIGHTS.map((w) => (
               <Chip
@@ -207,9 +221,9 @@ export default function Onboarding() {
 
       {step === 5 && (
         <>
-          <H1>Здоровье</H1>
+          <H1>{t('onb.healthTitle')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 20 }}>
-            Отметь, где есть травмы или ограничения. Упражнения, нагружающие эти зоны, не попадут в план.
+            {t('onb.healthText')}
           </P>
           <Row gap={8} style={{ flexWrap: 'wrap', marginBottom: 20 }}>
             {HEALTH.map((h) => (
@@ -222,32 +236,48 @@ export default function Onboarding() {
               />
             ))}
           </Row>
-          <Label>Комментарий (необязательно)</Label>
+          <Label>{t('onb.healthNotes')}</Label>
           <Input
             value={p.healthNotes}
             onChangeText={(healthNotes) => update({ healthNotes })}
-            placeholder="Например: старая травма правого колена"
+            placeholder={t('onb.healthPlaceholder')}
+            accessibilityLabel={t('onb.healthNotes')}
             multiline
             maxLength={300}
             style={{ minHeight: 70, marginBottom: 20 }}
           />
           <Row gap={10} style={{ marginBottom: 12 }}>
             <View style={{ flex: 1 }}>
-              <Label>Возраст</Label>
-              <Input keyboardType="numeric" value={p.age?.toString() ?? ''} onChangeText={(s) => update({ age: numOrNull(s) })} />
+              <Label>{t('onb.age')}</Label>
+              <Input
+                accessibilityLabel={t('onb.age')}
+                keyboardType="numeric"
+                value={p.age?.toString() ?? ''}
+                onChangeText={(s) => update({ age: numOrNull(s) })}
+              />
             </View>
             <View style={{ flex: 1 }}>
-              <Label>Вес, кг</Label>
-              <Input keyboardType="numeric" value={p.weightKg?.toString() ?? ''} onChangeText={(s) => update({ weightKg: numOrNull(s) })} />
+              <Label>{t('onb.weight')}</Label>
+              <Input
+                accessibilityLabel={t('onb.weight')}
+                keyboardType="numeric"
+                value={p.weightKg?.toString() ?? ''}
+                onChangeText={(s) => update({ weightKg: numOrNull(s) })}
+              />
             </View>
             <View style={{ flex: 1 }}>
-              <Label>Рост, см</Label>
-              <Input keyboardType="numeric" value={p.heightCm?.toString() ?? ''} onChangeText={(s) => update({ heightCm: numOrNull(s) })} />
+              <Label>{t('onb.height')}</Label>
+              <Input
+                accessibilityLabel={t('onb.height')}
+                keyboardType="numeric"
+                value={p.heightCm?.toString() ?? ''}
+                onChangeText={(s) => update({ heightCm: numOrNull(s) })}
+              />
             </View>
           </Row>
           <ChoiceCard
-            title="Я понимаю"
-            subtitle={MEDICAL_DISCLAIMER}
+            title={t('onb.agree')}
+            subtitle={medicalDisclaimer()}
             selected={agreed}
             onPress={() => setAgreed(!agreed)}
             icon="medkit-outline"
@@ -257,23 +287,23 @@ export default function Onboarding() {
 
       {step === 6 && (
         <>
-          <H1>Расписание</H1>
+          <H1>{t('onb.scheduleTitle')}</H1>
           <P muted style={{ marginTop: 8, marginBottom: 20 }}>
-            Сколько раз в неделю и сколько времени готов тренироваться?
+            {t('onb.scheduleText')}
           </P>
-          <Label>Тренировок в неделю</Label>
+          <Label>{t('onb.daysLabel')}</Label>
           <Row gap={8} style={{ flexWrap: 'wrap', marginBottom: 24 }}>
             {[2, 3, 4, 5, 6].map((d) => (
               <Chip key={d} label={`${d}`} selected={p.daysPerWeek === d} onPress={() => update({ daysPerWeek: d })} />
             ))}
           </Row>
-          <Label>Минут на тренировку</Label>
+          <Label>{t('onb.minutesLabel')}</Label>
           <Row gap={8} style={{ flexWrap: 'wrap' }}>
             {MINUTES.map((m) => (
               <Chip key={m} label={`${m}`} selected={p.minutesPerSession === m} onPress={() => update({ minutesPerSession: m })} />
             ))}
           </Row>
-          {loading ? <Text style={{ color: colors.primary, marginTop: 24, textAlign: 'center' }}>ИИ-тренер составляет план…</Text> : null}
+          {loading ? <Text style={{ color: colors.primary, marginTop: 24, textAlign: 'center' }}>{t('onb.building')}</Text> : null}
         </>
       )}
     </Screen>

@@ -3,7 +3,8 @@
  * если ИИ недоступен. Также используется для оценки длительности и проверки.
  */
 import { addDays, todayStr, uid } from '../lib/utils';
-import { getExercise, RECOVERY_ROUTINE, WARMUP_GENERAL } from './exercises';
+import { Key, t as tr } from '../i18n/core';
+import { getExercise, recoveryRoutine, warmupGeneral } from './exercises';
 import { allowedExercises, availableWeights, checkRedFlags, snapWeight } from './safety';
 import { Category, CheckIn, Exercise, Goal, Level, PlannedExercise, PlannedWorkout, Profile, WorkoutLog } from './types';
 
@@ -22,26 +23,26 @@ const DAY_OFFSETS: Record<number, number[]> = {
 };
 
 interface DayTemplate {
-  title: string;
+  title: Key;
   focus: Category[];
   slots: Category[];
 }
 
 const FULL_A: DayTemplate = {
-  title: 'Всё тело A',
+  title: 'plan.fullA',
   focus: ['legs', 'push', 'pull', 'core'],
   slots: ['legs', 'push', 'pull', 'full', 'core'],
 };
 const FULL_B: DayTemplate = {
-  title: 'Всё тело B',
+  title: 'plan.fullB',
   focus: ['legs', 'push', 'pull', 'core'],
   slots: ['full', 'pull', 'legs', 'push', 'core'],
 };
-const UPPER: DayTemplate = { title: 'Верх тела', focus: ['push', 'pull'], slots: ['pull', 'push', 'pull', 'push', 'core'] };
-const LOWER: DayTemplate = { title: 'Ноги и кор', focus: ['legs', 'core'], slots: ['legs', 'full', 'legs', 'legs', 'core'] };
-const PUSH: DayTemplate = { title: 'Жим: грудь, плечи, трицепс', focus: ['push'], slots: ['push', 'push', 'push', 'push', 'core'] };
-const PULL: DayTemplate = { title: 'Тяга: спина, бицепс', focus: ['pull'], slots: ['pull', 'pull', 'pull', 'pull', 'core'] };
-const LEGS: DayTemplate = { title: 'Ноги и взрывная сила', focus: ['legs', 'full'], slots: ['legs', 'full', 'legs', 'legs', 'core'] };
+const UPPER: DayTemplate = { title: 'plan.upper', focus: ['push', 'pull'], slots: ['pull', 'push', 'pull', 'push', 'core'] };
+const LOWER: DayTemplate = { title: 'plan.lower', focus: ['legs', 'core'], slots: ['legs', 'full', 'legs', 'legs', 'core'] };
+const PUSH: DayTemplate = { title: 'plan.push', focus: ['push'], slots: ['push', 'push', 'push', 'push', 'core'] };
+const PULL: DayTemplate = { title: 'plan.pull', focus: ['pull'], slots: ['pull', 'pull', 'pull', 'pull', 'core'] };
+const LEGS: DayTemplate = { title: 'plan.legs', focus: ['legs', 'full'], slots: ['legs', 'full', 'legs', 'legs', 'core'] };
 
 function templatesFor(days: number): DayTemplate[] {
   if (days <= 3) return [FULL_A, FULL_B, FULL_A];
@@ -202,7 +203,7 @@ export function applyProgression(pe: PlannedExercise, profile: Profile, logs: Wo
     ) {
       next.weightKg = weights[weights.indexOf(snapWeight(next.weightKg, weights)!) - 1];
     } else next.reps = Math.max(1, (t.reps ?? 5) - 2);
-    next.note = 'Нагрузка снижена после прошлой тренировки';
+    next.note = tr('plan.noteLower');
   } else if (rpe <= 7) {
     if (ex.mode === 'time') next.seconds = Math.min(180, (t.seconds ?? 20) + 5);
     else if (next.weightKg != null && (t.reps ?? 0) >= topReps) {
@@ -210,11 +211,11 @@ export function applyProgression(pe: PlannedExercise, profile: Profile, logs: Wo
       if (idx < weights.length - 1) {
         next.weightKg = weights[idx + 1];
         next.reps = GOAL_PRESCRIPTION[goal].reps;
-        next.note = 'Новый вес! Прошлый раз дался легко';
+        next.note = tr('plan.noteWeight');
       } else next.reps = (t.reps ?? 0) + 1;
     } else {
       next.reps = (t.reps ?? 0) + 1;
-      next.note = '+1 повтор к прошлому разу';
+      next.note = tr('plan.noteRep');
     }
   }
   return next;
@@ -276,13 +277,13 @@ export function generateWeekRules(profile: Profile, logs: WorkoutLog[], start = 
     return {
       id: uid(),
       date,
-      title: tpl.title,
+      title: tr(tpl.title),
       focus: tpl.focus,
-      warmup: WARMUP_GENERAL,
+      warmup: warmupGeneral(),
       exercises,
       estMinutes: estimateMinutes(exercises),
       source: 'rules',
-      explanation: 'План составлен по вашему уровню, целям и инвентарю. Нагрузка растёт по мере выполнения.',
+      explanation: tr('plan.explanation'),
       status: 'planned',
     } satisfies PlannedWorkout;
   });
@@ -298,9 +299,9 @@ export function readinessScore(c: CheckIn): number {
 export function recoveryWorkout(w: PlannedWorkout, reason: string): PlannedWorkout {
   return {
     ...w,
-    title: 'Восстановление',
+    title: tr('plan.recovery'),
     exercises: [],
-    warmup: RECOVERY_ROUTINE,
+    warmup: recoveryRoutine(),
     estMinutes: 20,
     explanation: reason,
     adapted: true,
@@ -331,7 +332,7 @@ export function adaptWorkoutRules(w: PlannedWorkout, checkIn: CheckIn, profile: 
     if (alt) {
       used.add(alt.id);
       exercises.push(basePrescription(alt, profile));
-      reasons.push(`«${orig?.name}» заменено на «${alt.name}» из-за дискомфорта`);
+      reasons.push(tr('plan.swapped', { from: orig?.name ?? '', to: alt.name }));
     }
   }
 
@@ -353,22 +354,22 @@ export function adaptWorkoutRules(w: PlannedWorkout, checkIn: CheckIn, profile: 
   // 2. Состояние: сон/энергия/стресс/крепатура/боль
   if (readiness < 4.5 || (checkIn.painLevel >= 4 && checkIn.painLevel < 7)) {
     exercises = exercises.map(stepDown);
-    reasons.push('Сегодня самочувствие ниже обычного — нагрузка снижена примерно на треть');
+    reasons.push(tr('plan.lowerToday'));
   } else if (readiness >= 8) {
     exercises = exercises.map((pe, i) => (i < 2 ? { ...pe, sets: Math.min(5, pe.sets + 1) } : pe));
-    reasons.push('Отличное самочувствие — добавлен подход к основным упражнениям');
+    reasons.push(tr('plan.moreToday'));
   }
 
   // 3. Время
   const before = estimateMinutes(exercises);
   exercises = fitToTime(exercises, checkIn.minutesAvailable);
-  if (checkIn.minutesAvailable < before) reasons.push(`Тренировка ужата под ${checkIn.minutesAvailable} мин`);
+  if (checkIn.minutesAvailable < before) reasons.push(tr('plan.fitTime', { min: checkIn.minutesAvailable }));
 
   return {
     ...w,
     exercises,
     estMinutes: estimateMinutes(exercises),
     adapted: true,
-    explanation: reasons.length ? reasons.join('. ') + '.' : 'Самочувствие в норме — тренируемся по плану.',
+    explanation: reasons.length ? reasons.join('. ') + '.' : tr('plan.normal'),
   };
 }

@@ -6,6 +6,7 @@ import { templateToWorkout } from '../domain/custom';
 import { getExercise } from '../domain/exercises';
 import { applyProgression, estimateMinutes } from '../domain/planner';
 import { CheckIn, CustomTemplate, LoggedExercise, PlannedWorkout, Profile, WorkoutLog } from '../domain/types';
+import { detectLang, Lang, setLang } from '../i18n/lang';
 import { todayStr } from '../lib/utils';
 
 export interface ActiveSession {
@@ -31,6 +32,8 @@ interface AppState {
   templates: CustomTemplate[];
   /** Личные варианты техники: id упражнения → вариант. */
   techniqueNotes: Record<string, TechniqueVariant>;
+  /** Язык, выбранный в профиле (null — как в браузере/телефоне). */
+  lang: Lang | null;
 
   setHydrated: () => void;
   setProfile: (p: Profile) => void;
@@ -58,6 +61,7 @@ interface AppState {
   setTechniqueNote: (exerciseId: string, v: TechniqueVariant | null) => void;
   /** Заменяет упражнение в тренировке на личный вариант. Возвращает true, если заменено. */
   applyVariantToWorkout: (workoutId: string, v: TechniqueVariant) => boolean;
+  setLanguage: (lang: Lang) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -74,6 +78,7 @@ export const useAppStore = create<AppState>()(
       proposals: [],
       templates: [],
       techniqueNotes: {},
+      lang: null,
 
       setHydrated: () => set({ hydrated: true }),
       setProfile: (profile) => set({ profile }),
@@ -209,6 +214,10 @@ export const useAppStore = create<AppState>()(
         else delete notes[exerciseId];
         set({ techniqueNotes: notes });
       },
+      setLanguage: (lang) => {
+        setLang(lang);
+        set({ lang });
+      },
       applyVariantToWorkout: (workoutId, v) => {
         const { plan, session } = get();
         const w = plan.find((x) => x.id === workoutId);
@@ -258,9 +267,14 @@ export const useAppStore = create<AppState>()(
         proposals: s.proposals,
         templates: s.templates,
         techniqueNotes: s.techniqueNotes,
+        lang: s.lang,
       }),
       // Даже если хранилище недоступно (приватный режим браузера) — не зависаем на загрузке
-      onRehydrateStorage: () => () => useAppStore.setState({ hydrated: true }),
+      onRehydrateStorage: () => (state) => {
+        // Язык ставим до первого показа экранов, чтобы не мигал русский текст
+        setLang(state?.lang ?? detectLang());
+        useAppStore.setState({ hydrated: true });
+      },
     },
   ),
 );

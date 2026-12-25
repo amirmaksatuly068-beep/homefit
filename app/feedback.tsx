@@ -5,25 +5,12 @@ import { Button, Card, Chip, H2, Input, Label, P, Row, Scale, Screen } from '../
 import { getExercise } from '../src/domain/exercises';
 import { computeTotals } from '../src/domain/stats';
 import { Difficulty, WorkoutLog } from '../src/domain/types';
-import { DIFFICULTY_LABEL } from '../src/i18n/ru';
+import { DIFFICULTY_LABEL, Key, useT } from '../src/i18n';
 import { reviewWorkout } from '../src/lib/ai';
 import { pushLog } from '../src/lib/sync';
 import { todayStr, uid } from '../src/lib/utils';
 import { useAppStore } from '../src/store/useAppStore';
 import { colors } from '../src/theme';
-
-const RPE_HINT: Record<number, string> = {
-  1: 'Совсем легко',
-  2: 'Очень легко',
-  3: 'Легко',
-  4: 'Комфортно',
-  5: 'Умеренно',
-  6: 'Ощутимо, но запас большой',
-  7: 'Тяжело, оставалось 3 повтора в запасе',
-  8: 'Очень тяжело, 2 повтора в запасе',
-  9: 'Почти максимум, 1 повтор в запасе',
-  10: 'Предел, больше не мог',
-};
 
 export default function Feedback() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,6 +24,7 @@ export default function Feedback() {
   const [comment, setComment] = useState('');
   // Время окончания фиксируем один раз, когда открылся экран отзыва
   const [endedAt] = useState(() => Date.now());
+  const { t } = useT();
 
   if (!workout || !session) return null;
 
@@ -76,24 +64,24 @@ export default function Feedback() {
   };
 
   return (
-    <Screen edges={['bottom']} footer={<Button title="Сохранить" icon="checkmark-done" onPress={save} />}>
+    <Screen edges={['bottom']} footer={<Button title={t('common.save')} icon="checkmark-done" onPress={save} />}>
       <Card style={{ alignItems: 'center', paddingVertical: 20 }}>
-        <H2>Тренировка завершена!</H2>
+        <H2>{t('feedback.done')}</H2>
         <Row gap={24} style={{ marginTop: 14 }}>
-          <Stat value={`${durationMin}`} label="минут" />
-          <Stat value={`${totals.totalReps}`} label="повторов" />
-          <Stat value={`${totals.volumeKg}`} label="кг объём" />
+          <Stat value={`${durationMin}`} label={t('feedback.minutes')} />
+          <Stat value={`${totals.totalReps}`} label={t('feedback.reps')} />
+          <Stat value={`${totals.volumeKg}`} label={t('feedback.volume')} />
         </Row>
       </Card>
 
       <View style={{ marginTop: 24 }}>
-        <Label>Насколько тяжело было в целом? (RPE)</Label>
-        <Scale value={rpe} onChange={setRpe} from={1} to={10} />
-        <P style={{ marginTop: 8, color: colors.primary }}>{RPE_HINT[rpe]}</P>
+        <Label>{t('feedback.rpe')}</Label>
+        <Scale value={rpe} onChange={setRpe} from={1} to={10} label={t('feedback.rpe')} />
+        <P style={{ marginTop: 8, color: colors.primary }}>{t(`feedback.rpe.${rpe}` as Key)}</P>
       </View>
 
       <View style={{ marginTop: 24 }}>
-        <Label>Ощущения</Label>
+        <Label>{t('feedback.feel')}</Label>
         <Row gap={8} style={{ flexWrap: 'wrap' }}>
           {(Object.keys(DIFFICULTY_LABEL) as Difficulty[]).map((d) => (
             <Chip key={d} label={DIFFICULTY_LABEL[d]} selected={difficulty === d} onPress={() => setDifficulty(d)} />
@@ -103,7 +91,7 @@ export default function Feedback() {
 
       {!workout.recovery && session.exercises.length ? (
         <View style={{ marginTop: 24 }}>
-          <Label>Что не получилось или было с плохой техникой?</Label>
+          <Label>{t('feedback.failed')}</Label>
           <Row gap={8} style={{ flexWrap: 'wrap' }}>
             {session.exercises.map((e) => (
               <Chip
@@ -121,18 +109,19 @@ export default function Feedback() {
       ) : null}
 
       <View style={{ marginTop: 24 }}>
-        <Label>Комментарий для тренера</Label>
+        <Label>{t('feedback.comment')}</Label>
         <Input
           value={comment}
           onChangeText={setComment}
-          placeholder="Что понравилось, что нет?"
+          placeholder={t('feedback.commentPlaceholder')}
+          accessibilityLabel={t('feedback.comment')}
           multiline
           maxLength={300}
           style={{ minHeight: 70 }}
         />
       </View>
       <P muted style={{ marginTop: 12, fontSize: 13 }}>
-        По этим ответам тренер скорректирует следующие тренировки: прибавит нагрузку, если было легко, или снизит, если было слишком тяжело.
+        {t('feedback.hint')}
       </P>
     </Screen>
   );
@@ -140,7 +129,7 @@ export default function Feedback() {
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <View style={{ alignItems: 'center' }}>
+    <View style={{ alignItems: 'center' }} accessible accessibilityLabel={`${value} ${label}`}>
       <Text style={{ color: colors.primary, fontSize: 26, fontWeight: '800' }}>{value}</Text>
       <Text style={{ color: colors.muted, fontSize: 12 }}>{label}</Text>
     </View>

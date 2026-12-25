@@ -5,10 +5,10 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EQUIPMENT_ICON } from '../../src/components/ExerciseList';
 import { Badge, Chip, H1, Input, Row } from '../../src/components/ui';
-import { EXERCISES } from '../../src/domain/exercises';
+import { listExercises } from '../../src/domain/exercises';
 import { hasEquipment } from '../../src/domain/safety';
 import { Category, EquipmentType } from '../../src/domain/types';
-import { CATEGORY_LABEL, EQUIPMENT_LABEL, LEVEL_LABEL, MUSCLE_LABEL } from '../../src/i18n/ru';
+import { CATEGORY_LABEL, EQUIPMENT_LABEL, LEVEL_LABEL, MUSCLE_LABEL, useT } from '../../src/i18n';
 import { useAppStore } from '../../src/store/useAppStore';
 import { colors, radius } from '../../src/theme';
 
@@ -16,6 +16,7 @@ const EQ: EquipmentType[] = ['kettlebell', 'dumbbell', 'pullup_bar', 'dip_bars',
 const CATS: Category[] = ['push', 'pull', 'legs', 'core', 'full', 'skill'];
 
 export default function Exercises() {
+  const { t, lang } = useT();
   const profile = useAppStore((s) => s.profile);
   const [q, setQ] = useState('');
   const [eq, setEq] = useState<EquipmentType | null>(null);
@@ -24,14 +25,14 @@ export default function Exercises() {
 
   const list = useMemo(
     () =>
-      EXERCISES.filter(
+      listExercises(lang).filter(
         (e) =>
           (!q || e.name.toLowerCase().includes(q.toLowerCase())) &&
           (!eq || e.equipment === eq) &&
           (!cat || e.category === cat) &&
           (!mine || !profile || hasEquipment(e, profile.equipment)),
       ),
-    [q, eq, cat, mine, profile],
+    [q, eq, cat, mine, profile, lang],
   );
 
   return (
@@ -42,10 +43,16 @@ export default function Exercises() {
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
         ListHeaderComponent={
           <View style={{ marginBottom: 12 }}>
-            <H1>Упражнения</H1>
-            <Input value={q} onChangeText={setQ} placeholder="Поиск" style={{ marginTop: 14 }} />
+            <H1>{t('ex.title')}</H1>
+            <Input
+              value={q}
+              onChangeText={setQ}
+              placeholder={t('ex.search')}
+              accessibilityLabel={t('ex.search')}
+              style={{ marginTop: 14 }}
+            />
             <Row gap={8} style={{ flexWrap: 'wrap', marginTop: 12 }}>
-              <Chip label="Мой инвентарь" selected={mine} onPress={() => setMine(!mine)} color={colors.info} />
+              <Chip label={t('ex.mine')} selected={mine} onPress={() => setMine(!mine)} color={colors.info} />
               {EQ.map((x) => (
                 <Chip key={x} label={EQUIPMENT_LABEL[x]} selected={eq === x} onPress={() => setEq(eq === x ? null : x)} />
               ))}
@@ -63,10 +70,11 @@ export default function Exercises() {
             </Row>
           </View>
         }
-        ListEmptyComponent={<Text style={{ color: colors.muted, textAlign: 'center', marginTop: 30 }}>Ничего не найдено</Text>}
+        ListEmptyComponent={<Text style={{ color: colors.muted, textAlign: 'center', marginTop: 30 }}>{t('ex.empty')}</Text>}
         renderItem={({ item: e }) => (
           <Pressable
             onPress={() => router.push(`/exercise/${e.id}`)}
+            accessibilityRole="button"
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',

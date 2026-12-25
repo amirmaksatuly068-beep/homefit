@@ -14,8 +14,10 @@ import { estimateMinutes } from '../../src/domain/planner';
 import { useAppStore } from '../../src/store/useAppStore';
 import { colors } from '../../src/theme';
 import { weekStreak } from '../../src/domain/stats';
+import { countOf, useT } from '../../src/i18n';
 
 export default function Today() {
+  const { t } = useT();
   const profile = useAppStore((s) => s.profile);
   const plan = useAppStore((s) => s.plan);
   const logs = useAppStore((s) => s.logs);
@@ -72,9 +74,9 @@ export default function Today() {
     };
     if (busy)
       confirmAction(
-        'Заменить тренировку?',
-        `На ${formatDay(date)} уже стоит «${busy.title}». Поставить вместо неё твою?`,
-        'Заменить',
+        t('today.replaceTitle'),
+        t('today.replaceText', { day: formatDay(date), title: busy.title }),
+        t('common.replace'),
         doIt,
         false,
       );
@@ -87,11 +89,11 @@ export default function Today() {
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
           <P muted>{formatDay(today)}</P>
-          <H1>Привет, {profile.name}!</H1>
+          <H1>{t('today.hello', { name: profile.name })}</H1>
         </View>
-        <View style={{ alignItems: 'center' }}>
+        <View style={{ alignItems: 'center' }} accessible accessibilityLabel={t('today.streakLabel', { n: streak })}>
           <Ionicons name="flame" size={28} color={streak ? colors.accent : colors.muted} />
-          <Text style={{ color: colors.text, fontWeight: '800' }}>{streak} нед.</Text>
+          <Text style={{ color: colors.text, fontWeight: '800' }}>{t('today.streak', { n: streak })}</Text>
         </View>
       </Row>
 
@@ -100,8 +102,8 @@ export default function Today() {
           <Row>
             <Ionicons name="play-circle" size={28} color={colors.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>Тренировка в процессе</Text>
-              <P muted>{sessionWorkout.title} — нажми, чтобы продолжить</P>
+              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>{t('today.inProgress')}</Text>
+              <P muted>{t('today.continue', { title: sessionWorkout.title })}</P>
             </View>
           </Row>
         </Card>
@@ -111,7 +113,7 @@ export default function Today() {
         <Card style={{ marginTop: 16, backgroundColor: colors.cardAlt }}>
           <Row style={{ marginBottom: 6 }}>
             <Ionicons name="sparkles" size={18} color={colors.primary} />
-            <Text style={{ color: colors.primary, fontWeight: '700' }}>ИИ-тренер</Text>
+            <Text style={{ color: colors.primary, fontWeight: '700' }}>{t('today.coach')}</Text>
           </Row>
           <P>{coachNote}</P>
         </Card>
@@ -123,9 +125,9 @@ export default function Today() {
         <Row>
           <Ionicons name="chatbubbles" size={24} color={colors.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>Спросить тренера</Text>
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>{t('today.askCoach')}</Text>
             <P muted style={{ fontSize: 13 }}>
-              Техника с видео, нагрузка, восстановление, питание
+              {t('today.askCoachHint')}
             </P>
           </View>
           <Ionicons name="chevron-forward" size={20} color={colors.muted} />
@@ -135,9 +137,9 @@ export default function Today() {
       {doneToday && (!current || current.date !== today) ? (
         <Card style={{ marginTop: 20, alignItems: 'center', paddingVertical: 28 }}>
           <Ionicons name="trophy" size={44} color={colors.warning} />
-          <H2 style={{ marginTop: 10 }}>Сегодня ты уже потренировался!</H2>
+          <H2 style={{ marginTop: 10 }}>{t('today.doneTitle')}</H2>
           <P muted style={{ textAlign: 'center', marginTop: 6 }}>
-            Отдых — тоже часть прогресса. Мышцы растут во время восстановления.
+            {t('today.doneText')}
           </P>
         </Card>
       ) : null}
@@ -147,9 +149,9 @@ export default function Today() {
           <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
             <Badge text={formatDay(current.date)} color={current.date === today ? colors.primary : colors.info} />
             <Row gap={6}>
-              {current.adapted ? <Badge text="адаптирована" color={colors.accent} /> : null}
+              {current.adapted ? <Badge text={t('today.adapted')} color={colors.accent} /> : null}
               <Badge
-                text={current.source === 'custom' ? 'моя' : current.source === 'ai' ? 'ИИ' : 'алгоритм'}
+                text={t(current.source === 'custom' ? 'source.custom' : current.source === 'ai' ? 'source.ai' : 'source.rules')}
                 color={current.source === 'custom' ? colors.info : colors.muted}
               />
             </Row>
@@ -158,11 +160,13 @@ export default function Today() {
           <Row gap={14} style={{ marginTop: 6, marginBottom: 8 }}>
             <Row gap={4}>
               <Ionicons name="time-outline" size={16} color={colors.muted} />
-              <P muted>~{current.estMinutes} мин</P>
+              <P muted>
+                ~{current.estMinutes} {t('common.min')}
+              </P>
             </Row>
             <Row gap={4}>
               <Ionicons name="list-outline" size={16} color={colors.muted} />
-              <P muted>{current.exercises.length} упражнений</P>
+              <P muted>{countOf(current.exercises.length, 'unit.exercises')}</P>
             </Row>
           </Row>
           {current.explanation ? (
@@ -174,25 +178,21 @@ export default function Today() {
           {current.date === today ? (
             <>
               <Button
-                title="Начать тренировку"
+                title={t('today.start')}
                 icon="play"
                 style={{ marginTop: 14 }}
                 onPress={() => router.push(`/checkin?id=${current.id}`)}
               />
               <Pressable
-                onPress={() =>
-                  confirmAction('Пропустить тренировку?', 'Она будет отмечена как пропущенная.', 'Пропустить', () =>
-                    skipWorkout(current.id),
-                  )
-                }
+                onPress={() => confirmAction(t('today.skipTitle'), t('today.skipText'), t('today.skip'), () => skipWorkout(current.id))}
                 style={{ alignItems: 'center', paddingTop: 14 }}
               >
-                <Text style={{ color: colors.muted }}>Пропустить сегодня</Text>
+                <Text style={{ color: colors.muted }}>{t('today.skipToday')}</Text>
               </Pressable>
             </>
           ) : (
             <Button
-              title="Потренироваться сегодня"
+              title={t('today.trainToday')}
               variant="secondary"
               icon="play"
               style={{ marginTop: 14 }}
@@ -202,60 +202,64 @@ export default function Today() {
         </Card>
       ) : null}
 
-      <Section title="Мои тренировки">
+      <Section title={t('today.myWorkouts')}>
         <P muted style={{ fontSize: 13, marginBottom: 10 }}>
-          Собери тренировку сам: выбери упражнения, подходы и вес. Тренер её не меняет.
+          {t('today.myWorkoutsHint')}
         </P>
-        {templates.map((t) => (
-          <Card key={t.id} style={{ marginBottom: 10 }}>
-            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>{t.title}</Text>
+        {templates.map((tpl) => (
+          <Card key={tpl.id} style={{ marginBottom: 10 }}>
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>{tpl.title}</Text>
             <P muted style={{ fontSize: 13, marginTop: 2 }}>
-              {t.exercises.length} упр. · ≈ {estimateMinutes(t.exercises)} мин
+              {t('today.templateMeta', { n: tpl.exercises.length, min: estimateMinutes(tpl.exercises) })}
             </P>
-            {scheduling === t.id ? (
+            {scheduling === tpl.id ? (
               <>
-                <P style={{ marginTop: 10, fontSize: 13 }}>На какой день поставить?</P>
+                <P style={{ marginTop: 10, fontSize: 13 }}>{t('today.whichDay')}</P>
                 <Row gap={8} style={{ flexWrap: 'wrap', marginTop: 8 }}>
                   {nextDays.map((d) => (
-                    <Chip key={d} label={formatDay(d)} onPress={() => schedule(t.id, d)} />
+                    <Chip key={d} label={formatDay(d)} onPress={() => schedule(tpl.id, d)} />
                   ))}
                 </Row>
                 <Pressable onPress={() => setScheduling(null)} style={{ paddingTop: 10 }}>
-                  <Text style={{ color: colors.muted }}>Отмена</Text>
+                  <Text style={{ color: colors.muted }}>{t('common.cancel')}</Text>
                 </Pressable>
               </>
             ) : (
               <Row gap={8} style={{ marginTop: 12, flexWrap: 'wrap' }}>
                 <Button
-                  title="Начать"
+                  title={t('common.start')}
                   icon="play"
                   style={{ flex: 1, height: 44, minWidth: 110 }}
                   onPress={() => {
-                    const wid = startTemplateToday(t.id);
+                    const wid = startTemplateToday(tpl.id);
                     if (wid) router.push(`/checkin?id=${wid}`);
                   }}
                 />
-                <SmallIcon name="calendar-outline" label="В план" onPress={() => setScheduling(t.id)} />
-                <SmallIcon name="create-outline" label="Изменить" onPress={() => router.push(`/builder?id=${t.id}`)} />
+                <SmallIcon name="calendar-outline" label={t('today.toPlan')} onPress={() => setScheduling(tpl.id)} />
+                <SmallIcon name="create-outline" label={t('today.edit')} onPress={() => router.push(`/builder?id=${tpl.id}`)} />
                 <SmallIcon
                   name="trash-outline"
-                  label="Удалить"
-                  onPress={() => confirmAction('Удалить тренировку?', `«${t.title}» будет удалена.`, 'Удалить', () => deleteTemplate(t.id))}
+                  label={t('common.delete')}
+                  onPress={() =>
+                    confirmAction(t('today.deleteTitle'), t('today.deleteText', { title: tpl.title }), t('common.delete'), () =>
+                      deleteTemplate(tpl.id),
+                    )
+                  }
                 />
               </Row>
             )}
           </Card>
         ))}
-        <Button title="Собрать свою тренировку" icon="add" variant="ghost" onPress={() => router.push('/builder')} />
+        <Button title={t('today.build')} icon="add" variant="ghost" onPress={() => router.push('/builder')} />
       </Section>
 
       <Section
-        title="План на неделю"
+        title={t('today.weekPlan')}
         right={
-          <Pressable onPress={regenerate} disabled={loading}>
+          <Pressable onPress={regenerate} disabled={loading} accessibilityRole="button" accessibilityLabel={t('today.refreshLabel')}>
             <Row gap={4}>
               <Ionicons name="refresh" size={16} color={colors.primary} />
-              <Text style={{ color: colors.primary, fontWeight: '600' }}>{loading ? 'Составляю…' : 'Обновить'}</Text>
+              <Text style={{ color: colors.primary, fontWeight: '600' }}>{loading ? t('today.refreshing') : t('today.refresh')}</Text>
             </Row>
           </Pressable>
         }
@@ -268,19 +272,20 @@ export default function Today() {
               <Ionicons
                 name={w.status === 'done' ? 'checkmark-circle' : w.status === 'skipped' ? 'close-circle' : 'ellipse-outline'}
                 size={22}
+                accessibilityLabel={t(`today.status.${w.status}`)}
                 color={w.status === 'done' ? colors.success : w.status === 'skipped' ? colors.danger : colors.muted}
               />
               <View style={{ flex: 1 }}>
                 <Text style={{ color: colors.text, fontWeight: '600' }}>{w.title}</Text>
                 <P muted style={{ fontSize: 13 }}>
-                  {formatDay(w.date)} · ~{w.estMinutes} мин
+                  {t('today.planRow', { day: formatDay(w.date), min: w.estMinutes })}
                 </P>
               </View>
             </Row>
           ))}
         {!cloudEnabled ? (
           <P muted style={{ marginTop: 12, fontSize: 13 }}>
-            Офлайн-режим: план строит встроенный алгоритм. Подключи облако, чтобы включить ИИ-тренера (см. Профиль).
+            {t('today.offline')}
           </P>
         ) : null}
       </Section>
@@ -290,7 +295,12 @@ export default function Today() {
 
 function SmallIcon({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={6} style={{ alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 }}>
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      style={{ alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 }}
+    >
       <Ionicons name={name} size={20} color={colors.text} />
       <Text style={{ color: colors.muted, fontSize: 11 }}>{label}</Text>
     </Pressable>

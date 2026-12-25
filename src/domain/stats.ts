@@ -1,3 +1,4 @@
+import { t } from '../i18n/core';
 import { addDays, parseDay, todayStr } from '../lib/utils';
 import { getExercise } from './exercises';
 import { LoggedExercise, WorkoutLog } from './types';
@@ -75,13 +76,13 @@ export function personalRecords(logs: WorkoutLog[]): RecordItem[] {
         let text: string;
         if (ex.mode === 'time') {
           score = s.seconds ?? 0;
-          text = `${s.seconds} с`;
+          text = t('stats.seconds', { n: s.seconds ?? 0 });
         } else if (s.weightKg) {
           score = s.weightKg * 1000 + (s.reps ?? 0);
-          text = `${s.weightKg} кг × ${s.reps}`;
+          text = t('stats.weightReps', { w: s.weightKg, r: s.reps ?? 0 });
         } else {
           score = s.reps ?? 0;
-          text = `${s.reps} повт.`;
+          text = t('stats.reps', { n: s.reps ?? 0 });
         }
         if (!best[e.exerciseId] || score > best[e.exerciseId].score) best[e.exerciseId] = { score, text, date: log.date };
       }

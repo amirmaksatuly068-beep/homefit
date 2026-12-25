@@ -79,26 +79,60 @@ const SECRET_PATTERNS: RegExp[] = [
   /sb_secret_[0-9A-Za-z_-]{10,}/g, // Supabase secret key
   /eyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}/g, // JWT
 ];
-const LEAK_MARKERS = [PROMPT_CANARY, 'ЖЁСТКИЕ ПРАВИЛА БЕЗОПАСНОСТИ', 'ЗАЩИТА ОТ ПОДМЕНЫ ИНСТРУКЦИЙ'];
-export const LEAK_REPLACEMENT = 'Я могу помочь только с тренировками, техникой и восстановлением. Спроси меня об этом!';
+const LEAK_MARKERS = [PROMPT_CANARY, 'ЖЁСТКИЕ ПРАВИЛА БЕЗОПАСНОСТИ', 'ЗАЩИТА ОТ ПОДМЕНЫ ИНСТРУКЦИЙ', 'ЯЗЫК ОТВЕТА'];
+
+// ───────────── Language ─────────────
+
+/** Interface language of the app. Anything else from the client means Russian (the original language). */
+export type Lang = 'ru' | 'en';
+export function parseLang(v: unknown): Lang {
+  return v === 'en' ? 'en' : 'ru';
+}
+
+/** Appended to every system prompt: which language the user-facing text must be in. */
+export function languageInstruction(lang: Lang): string {
+  return lang === 'en'
+    ? 'ЯЗЫК ОТВЕТА: английский. Все тексты для пользователя (reply, message, explanation, coachNote, reason, changeSummary, warmup, title, variantName, why, setup, amplitude, steps, cues, safety, videoQuery) пиши на простом английском (plain English), обращайся на "you". Названия упражнений бери из catalog (они уже на английском).'
+    : 'ЯЗЫК ОТВЕТА: русский. Все тексты для пользователя пиши по-русски, на «ты».';
+}
+
+const GUARD_TEXT: Record<Lang, { leak: string; secret: string; link: string }> = {
+  ru: {
+    leak: 'Я могу помочь только с тренировками, техникой и восстановлением. Спроси меня об этом!',
+    secret: '[скрыто]',
+    link: '[ссылка удалена]',
+  },
+  en: { leak: 'I can only help with training, technique and recovery. Ask me about that!', secret: '[hidden]', link: '[link removed]' },
+};
+export const LEAK_REPLACEMENT = GUARD_TEXT.ru.leak;
+export const leakReplacement = (lang: Lang) => GUARD_TEXT[lang].leak;
+
+/** YouTube search query for an exercise technique video in the given language. */
+export function techniqueQueryFor(name: string, lang: Lang): string {
+  return lang === 'en' ? `${name} proper form` : `${name} техника выполнения`;
+}
+
+/** Video cache key for an exercise: Russian keeps the old key (the cache stays valid), English gets its own. */
+export function videoCacheKey(exerciseId: string, lang: Lang): string {
+  return lang === 'en' ? `en:${exerciseId}` : exerciseId;
+}
 
 /** Cleans one string of a model answer: hides secrets, replaces leaked instructions, drops non-YouTube links. */
-export function guardText(s: string): string {
-  if (LEAK_MARKERS.some((m) => s.includes(m))) return LEAK_REPLACEMENT;
+export function guardText(s: string, lang: Lang = 'ru'): string {
+  const g = GUARD_TEXT[lang];
+  if (LEAK_MARKERS.some((m) => s.includes(m))) return g.leak;
   let out = s;
-  for (const re of SECRET_PATTERNS) out = out.replace(re, '[скрыто]');
-  out = out.replace(/https?:\/\/[^\s)"'<>]+/g, (url) =>
-    /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(url) ? url : '[ссылка удалена]',
-  );
+  for (const re of SECRET_PATTERNS) out = out.replace(re, g.secret);
+  out = out.replace(/https?:\/\/[^\s)"'<>]+/g, (url) => (/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(url) ? url : g.link));
   return cleanText(out, 4000);
 }
 
 /** Applies guardText to every string in an answer (keeps structure, numbers and ids). */
-export function guardOutput<T>(v: T): T {
-  if (typeof v === 'string') return guardText(v) as T;
-  if (Array.isArray(v)) return v.map(guardOutput) as T;
+export function guardOutput<T>(v: T, lang: Lang = 'ru'): T {
+  if (typeof v === 'string') return guardText(v, lang) as T;
+  if (Array.isArray(v)) return v.map((x) => guardOutput(x, lang)) as T;
   if (v && typeof v === 'object') {
-    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, guardOutput(x)])) as T;
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, guardOutput(x, lang)])) as T;
   }
   return v;
 }

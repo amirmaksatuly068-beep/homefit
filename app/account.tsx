@@ -6,6 +6,7 @@ import { generatePlan } from '../src/lib/ai';
 import { supabase } from '../src/lib/supabase';
 import { pullAll, pushLog, pushProfile } from '../src/lib/sync';
 import { useAppStore } from '../src/store/useAppStore';
+import { useT } from '../src/i18n';
 
 /**
  * Аккаунт: по умолчанию пользователь — анонимный гость (данные привязаны к телефону).
@@ -17,6 +18,7 @@ export default function Account() {
   const [current, setCurrent] = useState<{ email?: string; anonymous: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const store = useAppStore();
+  const { t } = useT();
 
   const refresh = async () => {
     const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
@@ -44,10 +46,10 @@ export default function Account() {
     // Гость → постоянный аккаунт (данные сохраняются под тем же пользователем)
     const { error } = current?.anonymous ? await sb.auth.updateUser({ email, password }) : await sb.auth.signUp({ email, password });
     setLoading(false);
-    if (error) return notify('Ошибка', error.message);
+    if (error) return notify(t('account.error'), error.message);
     if (store.profile) await pushProfile(store.profile);
     await Promise.all(store.logs.map(pushLog));
-    notify('Готово', 'Проверь почту и подтверди адрес. После этого сможешь войти с любого телефона.');
+    notify(t('account.savedTitle'), t('account.savedText'));
     refresh();
   };
 
@@ -56,7 +58,7 @@ export default function Account() {
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) {
       setLoading(false);
-      return notify('Ошибка входа', error.message);
+      return notify(t('account.signInError'), error.message);
     }
     const data = await pullAll();
     if (data?.profile) {
@@ -75,22 +77,37 @@ export default function Account() {
   return (
     <Screen edges={['bottom']}>
       <Card>
-        <Label>Текущий аккаунт</Label>
-        <P>{current ? (current.anonymous ? 'Гость (данные привязаны к этому телефону)' : current.email) : 'Не выполнен вход'}</P>
-        {current && !current.anonymous ? <Button title="Выйти" variant="ghost" style={{ marginTop: 12 }} onPress={signOut} /> : null}
+        <Label>{t('account.current')}</Label>
+        <P>{current ? (current.anonymous ? t('account.guest') : current.email) : t('account.notSigned')}</P>
+        {current && !current.anonymous ? (
+          <Button title={t('account.signOut')} variant="ghost" style={{ marginTop: 12 }} onPress={signOut} />
+        ) : null}
       </Card>
 
       {!current || current.anonymous ? (
         <>
           <P muted style={{ marginTop: 20, marginBottom: 12 }}>
-            Сохрани прогресс на email, чтобы не потерять его при смене телефона, или войди в существующий аккаунт.
+            {t('account.hint')}
           </P>
-          <Label>Email</Label>
-          <Input value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" />
-          <Label style={{ marginTop: 12 }}>Пароль (от 6 символов)</Label>
-          <Input value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••" />
+          <Label>{t('account.email')}</Label>
+          <Input
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            placeholder="you@example.com"
+            accessibilityLabel={t('account.email')}
+          />
+          <Label style={{ marginTop: 12 }}>{t('account.password')}</Label>
+          <Input
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            placeholder="••••••"
+            accessibilityLabel={t('account.password')}
+          />
           <Button
-            title="Сохранить прогресс на email"
+            title={t('account.saveToEmail')}
             icon="save-outline"
             style={{ marginTop: 20 }}
             disabled={!valid}
@@ -98,7 +115,7 @@ export default function Account() {
             onPress={saveToEmail}
           />
           <Button
-            title="Войти в аккаунт"
+            title={t('account.signIn')}
             variant="secondary"
             icon="log-in-outline"
             style={{ marginTop: 10 }}

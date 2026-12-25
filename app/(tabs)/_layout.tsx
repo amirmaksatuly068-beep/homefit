@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
+import { useT } from '../../src/i18n';
 import { colors } from '../../src/theme';
 
 export default function TabsLayout() {
+  const { t } = useT();
   return (
     <Tabs
       screenOptions={{
@@ -16,26 +18,35 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="today"
-        options={{ title: 'Сегодня', tabBarIcon: ({ color, size }) => <Ionicons name="flash" color={color as string} size={size} /> }}
+        options={{ title: t('tab.today'), tabBarIcon: ({ color, size }) => <Ionicons name="flash" color={color as string} size={size} /> }}
       />
       <Tabs.Screen
         name="coach"
-        options={{ title: 'Тренер', tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles" color={color as string} size={size} /> }}
+        options={{
+          title: t('tab.coach'),
+          tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles" color={color as string} size={size} />,
+        }}
       />
       <Tabs.Screen
         name="exercises"
-        options={{ title: 'Упражнения', tabBarIcon: ({ color, size }) => <Ionicons name="barbell" color={color as string} size={size} /> }}
+        options={{
+          title: t('tab.exercises'),
+          tabBarIcon: ({ color, size }) => <Ionicons name="barbell" color={color as string} size={size} />,
+        }}
       />
       <Tabs.Screen
         name="progress"
         options={{
-          title: 'Прогресс',
+          title: t('tab.progress'),
           tabBarIcon: ({ color, size }) => <Ionicons name="stats-chart" color={color as string} size={size} />,
         }}
       />
       <Tabs.Screen
         name="profile"
-        options={{ title: 'Профиль', tabBarIcon: ({ color, size }) => <Ionicons name="person" color={color as string} size={size} /> }}
+        options={{
+          title: t('tab.profile'),
+          tabBarIcon: ({ color, size }) => <Ionicons name="person" color={color as string} size={size} />,
+        }}
       />
     </Tabs>
   );

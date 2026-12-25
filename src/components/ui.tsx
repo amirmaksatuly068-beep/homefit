@@ -15,6 +15,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { t } from '../i18n/core';
 import { colors, radius, space } from '../theme';
 
 export function tap() {
@@ -47,10 +48,18 @@ export function Screen({
 }
 
 export function H1({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
-  return <Text style={[styles.h1, style]}>{children}</Text>;
+  return (
+    <Text accessibilityRole="header" style={[styles.h1, style]}>
+      {children}
+    </Text>
+  );
 }
 export function H2({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
-  return <Text style={[styles.h2, style]}>{children}</Text>;
+  return (
+    <Text accessibilityRole="header" style={[styles.h2, style]}>
+      {children}
+    </Text>
+  );
 }
 export function P({ children, style, muted }: { children: React.ReactNode; style?: StyleProp<TextStyle>; muted?: boolean }) {
   return <Text style={[styles.p, muted && { color: colors.muted }, style]}>{children}</Text>;
@@ -59,15 +68,37 @@ export function Label({ children, style }: { children: React.ReactNode; style?: 
   return <Text style={[styles.label, style]}>{children}</Text>;
 }
 
-export function Card({ children, style, onPress }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
+export function Card({
+  children,
+  style,
+  onPress,
+  accessible,
+  accessibilityLabel,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  onPress?: () => void;
+  /** Озвучивать карточку целиком (одной фразой). */
+  accessible?: boolean;
+  accessibilityLabel?: string;
+}) {
   if (onPress) {
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }, style]}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }, style]}
+      >
         {children}
       </Pressable>
     );
   }
-  return <View style={[styles.card, style]}>{children}</View>;
+  return (
+    <View style={[styles.card, style]} accessible={accessible} accessibilityLabel={accessibilityLabel}>
+      {children}
+    </View>
+  );
 }
 
 export function Row({ children, style, gap = 8 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; gap?: number }) {
@@ -93,10 +124,14 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const bg = { primary: colors.primary, secondary: colors.cardAlt, ghost: 'transparent', danger: colors.danger }[variant];
-  const fg = variant === 'primary' ? colors.primaryText : variant === 'danger' ? '#fff' : colors.text;
+  // На красной кнопке тёмный текст: у белого контраст 3.2:1, ниже нормы WCAG AA
+  const fg = variant === 'primary' || variant === 'danger' ? colors.primaryText : colors.text;
   return (
     <Pressable
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      aria-busy={!!loading}
       onPress={() => {
         tap();
         onPress();
@@ -133,6 +168,10 @@ export function Chip({
 }) {
   return (
     <Pressable
+      // Переключатель — checkbox с отметкой; просто кнопка — button
+      accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      aria-checked={selected}
+      accessibilityLabel={label}
       onPress={() => {
         tap();
         onPress?.();
@@ -159,6 +198,9 @@ export function ChoiceCard({
 }) {
   return (
     <Pressable
+      accessibilityRole="checkbox"
+      aria-checked={!!selected}
+      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
       onPress={() => {
         tap();
         onPress();
@@ -188,6 +230,7 @@ export function Stepper({
   max = 999,
   step = 1,
   suffix,
+  label,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -195,11 +238,16 @@ export function Stepper({
   max?: number;
   step?: number;
   suffix?: string;
+  /** Что меняем (для экранного диктора): «Подходы», «Вес, кг». */
+  label?: string;
 }) {
+  const name = label ? `${label}: ` : '';
   return (
     <Row gap={12}>
       <Pressable
         style={styles.stepBtn}
+        accessibilityRole="button"
+        accessibilityLabel={name + t('common.decrease')}
         onPress={() => {
           tap();
           onChange(Math.max(min, +(value - step).toFixed(2)));
@@ -207,12 +255,14 @@ export function Stepper({
       >
         <Ionicons name="remove" size={22} color={colors.text} />
       </Pressable>
-      <Text style={styles.stepValue}>
+      <Text style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${name}${value}${suffix ? ' ' + suffix : ''}`}>
         {value}
         {suffix ? <Text style={{ fontSize: 14, color: colors.muted }}> {suffix}</Text> : null}
       </Text>
       <Pressable
         style={styles.stepBtn}
+        accessibilityRole="button"
+        accessibilityLabel={name + t('common.increase')}
         onPress={() => {
           tap();
           onChange(Math.min(max, +(value + step).toFixed(2)));
@@ -230,20 +280,30 @@ export function Scale({
   from = 1,
   to = 5,
   labels,
+  label,
 }: {
   value: number;
   onChange: (v: number) => void;
   from?: number;
   to?: number;
   labels?: [string, string];
+  /** Вопрос шкалы для экранного диктора. */
+  label?: string;
 }) {
   const items = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   return (
     <View>
-      <Row gap={6} style={{ flexWrap: 'wrap' }}>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+      >
         {items.map((n) => (
           <Pressable
             key={n}
+            accessibilityRole="radio"
+            aria-checked={value === n}
+            accessibilityLabel={labels && n === from ? `${n} (${labels[0]})` : labels && n === to ? `${n} (${labels[1]})` : String(n)}
             onPress={() => {
               tap();
               onChange(n);
@@ -253,7 +313,7 @@ export function Scale({
             <Text style={[styles.scaleText, value === n && { color: colors.primaryText }]}>{n}</Text>
           </Pressable>
         ))}
-      </Row>
+      </View>
       {labels ? (
         <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
           <Text style={styles.small}>{labels[0]}</Text>
@@ -276,9 +336,17 @@ export function Badge({ text, color = colors.primary }: { text: string; color?: 
   );
 }
 
-export function ProgressBar({ value, color = colors.primary }: { value: number; color?: string }) {
+export function ProgressBar({ value, color = colors.primary, label }: { value: number; color?: string; label?: string }) {
+  const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
-    <View style={styles.progressTrack}>
+    <View
+      style={styles.progressTrack}
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+    >
       <View style={[styles.progressFill, { width: `${Math.max(0, Math.min(1, value)) * 100}%`, backgroundColor: color }]} />
     </View>
   );

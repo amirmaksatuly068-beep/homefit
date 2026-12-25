@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { getExercise } from '../domain/exercises';
 import { EquipmentType, PlannedExercise } from '../domain/types';
+import { t } from '../i18n/core';
 import { colors } from '../theme';
 
 export const EQUIPMENT_ICON: Record<EquipmentType, keyof typeof Ionicons.glyphMap> = {
@@ -15,8 +16,8 @@ export const EQUIPMENT_ICON: Record<EquipmentType, keyof typeof Ionicons.glyphMa
 };
 
 export function prescriptionText(pe: PlannedExercise): string {
-  const amount = pe.seconds != null ? `${pe.seconds} с` : `${pe.reps ?? '-'}`;
-  const w = pe.weightKg != null ? ` · ${pe.weightKg} кг` : '';
+  const amount = pe.seconds != null ? `${pe.seconds} ${t('common.sec')}` : `${pe.reps ?? '-'}`;
+  const w = pe.weightKg != null ? ` · ${pe.weightKg} ${t('common.kg')}` : '';
   return `${pe.sets} × ${amount}${w}`;
 }
 
@@ -30,6 +31,7 @@ export function ExerciseList({ items }: { items: PlannedExercise[] }) {
           <Pressable
             key={pe.exerciseId + i}
             onPress={() => router.push(`/exercise/${ex.id}`)}
+            accessibilityRole="button"
             style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 }}
           >
             <View

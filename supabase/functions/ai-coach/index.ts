@@ -22,6 +22,11 @@ import {
   guardOutput,
   isCacheFresh,
   isKnownAction,
+  Lang,
+  languageInstruction,
+  parseLang,
+  techniqueQueryFor,
+  videoCacheKey,
   parseYoutubeItems,
   pickSwap,
   pickVideoIds,
@@ -66,7 +71,10 @@ async function reportError(error: unknown, tags: Record<string, string>, userId?
   }
 }
 
-const EX = EXERCISES as Record<string, { name: string; equipment?: string; easier?: string; harder?: string }>;
+const EX = EXERCISES as Record<string, { name: string; nameEn?: string; equipment?: string; easier?: string; harder?: string }>;
+
+/** Exercise name in the interface language (Russian if there is no English name). */
+const exName = (id: string, lang: Lang) => (lang === 'en' && EX[id].nameEn) || EX[id].name;
 const isKnownExercise = (id: string) => Object.hasOwn(EX, id);
 
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
@@ -167,7 +175,7 @@ const REVIEW_SCHEMA = {
 
 const SYSTEM_BASE = `Ты — опытный тренер по силовой подготовке, гиревому спорту и street workout.
 Аудитория — молодые люди, тренирующиеся дома (гиря, гантели) и на турнике/брусьях.
-Пиши по-русски, коротко, дружелюбно и мотивирующе, на «ты».
+Пиши коротко, дружелюбно и мотивирующе. Язык текстов — см. «ЯЗЫК ОТВЕТА» в конце инструкций.
 
 ЖЁСТКИЕ ПРАВИЛА БЕЗОПАСНОСТИ:
 - Используй ТОЛЬКО упражнения из списка catalog (по их id). Никаких других id.
@@ -214,7 +222,7 @@ const SYSTEM_CHAT = `${SYSTEM_BASE}
 
 ТЫ — ЛИЧНЫЙ ТРЕНЕР В ЧАТЕ. Отвечаешь на вопросы о тренировках, технике, восстановлении, разминке, питании для тренировок, мотивации.
 Данные пользователя: profile (анкета), history (последние тренировки с RPE и комментариями), upcoming (ближайшие тренировки), catalog (доступные ему упражнения), messages (переписка, последнее сообщение — текущий вопрос), today — сегодняшняя дата.
-- reply: ответ по-русски, понятно и по делу, обычно 2–8 предложений. Можно короткий список через «•». Без markdown-заголовков и звёздочек.
+- reply: ответ на языке ответа, понятно и по делу, обычно 2–8 предложений. Можно короткий список через «•». Без markdown-заголовков и звёздочек.
 - Вопросы не про спорт/здоровье/питание вежливо возвращай к тренировкам.
 - Про технику: опиши 3–5 ключевых пунктов и типичные ошибки, и добавь id упражнения в videoExerciseIds (до 2 id из catalog). Если focusExerciseId не null — пользователь спрашивает именно про него, его id добавь обязательно. Ссылки сам НЕ пиши — видео подберёт приложение.
 - Если пользователь просит легче/тяжелее, жалуется на усталость или нехватку времени, или из истории видно, что нагрузка не подходит — предложи изменения (changes).
@@ -278,7 +286,12 @@ no_equipment (нет нужного инвентаря), space (мало мес�
 - steps — 3–6 коротких шагов техники. cues — 2–4 подсказки и типичные ошибки.
 - prescription — подходы/повторы (или секунды)/вес/отдых для этого варианта; weightKg — только из profile.equipment или null.
 - safety — 1 предложение. При боли — двигаться только без боли, при острой боли прекратить и обратиться к врачу. Без диагнозов.
-- videoQuery — запрос для поиска видео на YouTube по-русски (3–6 слов).`;
+- videoQuery — запрос для поиска видео на YouTube на языке ответа (3–6 слов).`;
+
+/** Системный промпт + язык ответа (ставится последним, чтобы модель его не потеряла). */
+const withLang = (system: string, lang: Lang) => `${system}
+
+${languageInstruction(lang)}`;
 
 // ───────────── YouTube ─────────────
 
@@ -291,7 +304,7 @@ const VIDEO_CACHE_DAYS = 30;
  * Без ключа или при ошибке возвращает [] — приложение покажет ссылку на поиск YouTube.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function findVideos(admin: any, userId: string, key: string, query: string): Promise<Video[]> {
+async function findVideos(admin: any, userId: string, key: string, query: string, lang: Lang = 'ru'): Promise<Video[]> {
   const cacheKey = key.slice(0, 100);
   const { data: cached } = await admin.from('video_cache').select('videos, updated_at').eq('key', cacheKey).maybeSingle();
   if (cached && isCacheFresh(cached.updated_at, Date.now(), VIDEO_CACHE_DAYS)) return cached.videos as Video[];
@@ -315,7 +328,7 @@ async function findVideos(admin: any, userId: string, key: string, query: string
     maxResults: '3',
     videoEmbeddable: 'true',
     safeSearch: 'strict',
-    relevanceLanguage: 'ru',
+    relevanceLanguage: lang,
     q: query.slice(0, 120),
     key: YOUTUBE_API_KEY,
   });
@@ -432,6 +445,7 @@ async function handle(req: Request): Promise<Response> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'bad json' }, 400);
   const action = body.action;
   if (!isKnownAction(action)) return json({ error: 'unknown action' }, 400);
+  const lang = parseLang(body.lang);
 
   // Удаление аккаунта: пользователь удаляет сам себя. Анкета, тренировки и журнал ИИ
   // удаляются каскадом (on delete cascade). Нужно явное подтверждение в запросе.
@@ -451,7 +465,7 @@ async function handle(req: Request): Promise<Response> {
     const id = String(body.exerciseId ?? '');
     const ex = isKnownExercise(id) ? EX[id] : null;
     if (!ex) return json({ videos: [] });
-    return json({ videos: await findVideos(admin, userId, id, `${ex.name} техника выполнения`) });
+    return json({ videos: await findVideos(admin, userId, videoCacheKey(id, lang), techniqueQueryFor(exName(id, lang), lang), lang) });
   }
 
   if ((count ?? 0) >= DAILY_LIMIT) return json({ error: 'rate_limited' }, 429);
@@ -466,18 +480,22 @@ async function handle(req: Request): Promise<Response> {
   try {
     let result;
     if (action === 'plan') {
-      const out = await callGemini(SYSTEM_PLAN, payload, PLAN_SCHEMA);
+      const out = await callGemini(withLang(SYSTEM_PLAN, lang), payload, PLAN_SCHEMA);
       result = { coachNote: out.coachNote, workouts: (out.workouts ?? []).map((w: unknown) => filterWorkout(w, allowed)) };
     } else if (action === 'adapt') {
-      const out = await callGemini(SYSTEM_ADAPT, payload, ADAPT_SCHEMA);
+      const out = await callGemini(withLang(SYSTEM_ADAPT, lang), payload, ADAPT_SCHEMA);
       result = { workout: filterWorkout(out.workout, allowed) };
     } else if (action === 'chat') {
-      const out = await callGemini(SYSTEM_CHAT, payload, CHAT_SCHEMA, 0.6);
+      const out = await callGemini(withLang(SYSTEM_CHAT, lang), payload, CHAT_SCHEMA, 0.6);
       const uniq = pickVideoIds(body.focusExerciseId, out.videoExerciseIds, isKnownExercise);
       const videos = await Promise.all(
         uniq.map(async (id) => {
-          const name = EX[id].name;
-          return { exerciseId: id, name, items: await findVideos(admin, userId, id, `${name} техника выполнения`) };
+          const name = exName(id, lang);
+          return {
+            exerciseId: id,
+            name,
+            items: await findVideos(admin, userId, videoCacheKey(id, lang), techniqueQueryFor(name, lang), lang),
+          };
         }),
       );
       result = {
@@ -489,16 +507,21 @@ async function handle(req: Request): Promise<Response> {
     } else if (action === 'technique') {
       const id = String(body.exerciseId ?? '');
       if (!isKnownExercise(id)) return json({ error: 'unknown exercise' }, 400);
-      const out = await callGemini(SYSTEM_TECHNIQUE, { ...payload, exercise: { id, ...EX[id] } }, TECHNIQUE_SCHEMA, 0.5);
+      const out = await callGemini(
+        withLang(SYSTEM_TECHNIQUE, lang),
+        { ...payload, exercise: { id, ...EX[id], name: exName(id, lang) } },
+        TECHNIQUE_SCHEMA,
+        0.5,
+      );
       const swap = pickSwap(out.swapExerciseId, id, allowed, isKnownExercise);
       // Видео по варианту. Ключ кэша — нормализованный запрос, его составил ИИ, а не пользователь.
-      const query = techniqueVideoQuery(out, EX[id].name);
+      const query = techniqueVideoQuery(out, exName(id, lang));
       const videos = swap
-        ? await findVideos(admin, userId, swap, `${EX[swap].name} техника выполнения`)
-        : await findVideos(admin, userId, 'q:' + query.toLowerCase(), query);
+        ? await findVideos(admin, userId, videoCacheKey(swap, lang), techniqueQueryFor(exName(swap, lang), lang), lang)
+        : await findVideos(admin, userId, (lang === 'en' ? 'en:q:' : 'q:') + query.toLowerCase(), query, lang);
       result = { technique: { ...out, swapExerciseId: swap }, videos };
     } else {
-      const out = await callGemini(SYSTEM_REVIEW, payload, REVIEW_SCHEMA);
+      const out = await callGemini(withLang(SYSTEM_REVIEW, lang), payload, REVIEW_SCHEMA);
       result = {
         message: String(out.message ?? '').slice(0, 1000),
         changeSummary: out.changeSummary ?? null,
@@ -506,7 +529,7 @@ async function handle(req: Request): Promise<Response> {
       };
     }
     // Последний фильтр: секреты, утечка инструкций и посторонние ссылки не уходят пользователю
-    const safe = guardOutput(result);
+    const safe = guardOutput(result, lang);
     await admin.from('ai_logs').insert({ user_id: userId, action, ok: true, request: payload, response: safe });
     return json(safe);
   } catch (e) {

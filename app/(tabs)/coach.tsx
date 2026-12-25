@@ -6,7 +6,8 @@ import { ProposalCard, VideoList } from '../../src/components/coach';
 import { TechniqueSheet } from '../../src/components/TechniqueSheet';
 import { Chip, H1, Input, P, Row, tap } from '../../src/components/ui';
 import { ChatMessage } from '../../src/domain/coach';
-import { EXERCISES } from '../../src/domain/exercises';
+import { getExercise, listExercises } from '../../src/domain/exercises';
+import { Key, useT } from '../../src/i18n';
 import { sendChat } from '../../src/lib/ai';
 import { confirmAction } from '../../src/lib/dialog';
 import { cloudEnabled } from '../../src/lib/supabase';
@@ -14,20 +15,21 @@ import { uid } from '../../src/lib/utils';
 import { useAppStore } from '../../src/store/useAppStore';
 import { colors, radius } from '../../src/theme';
 
-/** Готовые вопросы: можно ничего не печатать. */
-const QUICK: { label: string; text?: string; pick?: 'chat' | 'technique' }[] = [
-  { label: '🎥 Как делать упражнение?', pick: 'chat' },
-  { label: '🪑 Упражнение даётся тяжело', pick: 'technique' },
-  { label: '😮‍💨 Тяжело — облегчи план', text: 'Последние тренировки даются очень тяжело. Облегчи, пожалуйста, ближайшие тренировки.' },
-  { label: '💪 Хочу нагрузку побольше', text: 'Мне стало легко. Хочу нагрузку побольше — что предложишь?' },
-  { label: '⏱ Мало времени', text: 'На этой неделе у меня мало времени. Можно сделать тренировки короче, но эффективнее?' },
-  { label: '🤕 Что-то болит', text: 'После тренировок что-то побаливает. Что делать и стоит ли менять план?' },
-  { label: '❓ Почему такой план?', text: 'Объясни, почему мой план на неделю именно такой?' },
-  { label: '🍗 Питание', text: 'Как мне питаться, чтобы тренировки давали результат?' },
-  { label: '😴 Восстановление', text: 'Как лучше восстанавливаться между тренировками?' },
+/** Готовые вопросы: можно ничего не печатать. label/text — ключи переводов. */
+const QUICK: { label: Key; text?: Key; pick?: 'chat' | 'technique' }[] = [
+  { label: 'coach.q.how', pick: 'chat' },
+  { label: 'coach.q.hard', pick: 'technique' },
+  { label: 'coach.q.lighter', text: 'coach.q.lighterText' },
+  { label: 'coach.q.more', text: 'coach.q.moreText' },
+  { label: 'coach.q.time', text: 'coach.q.timeText' },
+  { label: 'coach.q.pain', text: 'coach.q.painText' },
+  { label: 'coach.q.why', text: 'coach.q.whyText' },
+  { label: 'coach.q.food', text: 'coach.q.foodText' },
+  { label: 'coach.q.recovery', text: 'coach.q.recoveryText' },
 ];
 
 export default function CoachScreen() {
+  const { t, lang } = useT();
   const profile = useAppStore((s) => s.profile);
   const chat = useAppStore((s) => s.chat);
   const proposals = useAppStore((s) => s.proposals);
@@ -44,22 +46,22 @@ export default function CoachScreen() {
 
   const pickList = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/ё/g, 'е');
-    return EXERCISES.filter((e) => !q || e.name.toLowerCase().replace(/ё/g, 'е').includes(q));
-  }, [search]);
+    return listExercises(lang).filter((e) => !q || e.name.toLowerCase().replace(/ё/g, 'е').includes(q));
+  }, [search, lang]);
 
   if (!profile) return null;
 
   const send = async (raw: string, focusExerciseId?: string) => {
-    const t = raw.trim();
-    if (!t || busy) return;
+    const msg = raw.trim();
+    if (!msg || busy) return;
     const history = useAppStore.getState().chat;
-    const userMsg: ChatMessage = { id: uid(), role: 'user', text: t, at: new Date().toISOString() };
+    const userMsg: ChatMessage = { id: uid(), role: 'user', text: msg, at: new Date().toISOString() };
     addChat(userMsg);
     setText('');
     setPicking(false);
     setBusy(true);
     const { logs, plan } = useAppStore.getState();
-    const res = await sendChat(history, t, profile, logs, plan, focusExerciseId);
+    const res = await sendChat(history, msg, profile, logs, plan, focusExerciseId);
     if (res.proposal) addProposal(res.proposal);
     addChat({ id: uid(), role: 'coach', text: res.text, at: new Date().toISOString(), videos: res.videos, proposalId: res.proposal?.id });
     setBusy(false);
@@ -70,18 +72,20 @@ export default function CoachScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Row style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
-            <H1 style={{ fontSize: 26 }}>ИИ-тренер</H1>
+            <H1 style={{ fontSize: 26 }}>{t('coach.title')}</H1>
             <Row gap={6}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: cloudEnabled ? colors.success : colors.muted }} />
               <P muted style={{ fontSize: 13 }}>
-                {cloudEnabled ? 'на связи' : 'не подключён: только справочник техники'}
+                {cloudEnabled ? t('coach.online') : t('coach.offline')}
               </P>
             </Row>
           </View>
           {chat.length ? (
             <Pressable
-              onPress={() => confirmAction('Очистить переписку?', 'Сообщения будут удалены с этого устройства.', 'Очистить', clearChat)}
+              onPress={() => confirmAction(t('coach.clearTitle'), t('coach.clearText'), t('coach.clear'), clearChat)}
               hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('coach.clearLabel')}
             >
               <Ionicons name="trash-outline" size={22} color={colors.muted} />
             </Pressable>
@@ -91,24 +95,25 @@ export default function CoachScreen() {
         {picking ? (
           <View style={{ flex: 1, paddingHorizontal: 20 }}>
             <Row style={{ marginBottom: 10 }}>
-              <Pressable onPress={() => setPicking(false)} hitSlop={10}>
+              <Pressable onPress={() => setPicking(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.back')}>
                 <Ionicons name="arrow-back" size={24} color={colors.text} />
               </Pressable>
               <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700' }}>
-                {picking === 'technique' ? 'Какое упражнение даётся тяжело?' : 'Выбери упражнение'}
+                {picking === 'technique' ? t('coach.pickTechnique') : t('coach.pickExercise')}
               </Text>
             </Row>
-            <Input value={search} onChangeText={setSearch} placeholder="Поиск: подтягивания, гиря…" />
+            <Input value={search} onChangeText={setSearch} placeholder={t('coach.search')} accessibilityLabel={t('ex.search')} />
             <ScrollView style={{ marginTop: 10 }} keyboardShouldPersistTaps="handled">
               {pickList.map((e) => (
                 <Pressable
                   key={e.id}
+                  accessibilityRole="button"
                   onPress={() => {
                     tap();
                     if (picking === 'technique') {
                       setPicking(false);
                       setTechFor(e.id);
-                    } else send(`Как правильно делать «${e.name}»? Покажи технику и видео.`, e.id);
+                    } else send(t('coach.askHow', { name: e.name }), e.id);
                   }}
                   style={({ pressed }) => ({
                     paddingVertical: 14,
@@ -132,10 +137,7 @@ export default function CoachScreen() {
               keyboardShouldPersistTaps="handled"
             >
               <Bubble role="coach">
-                <P>
-                  Привет, {profile.name}! Я твой тренер. Спроси что угодно о тренировках, технике, восстановлении или питании. Можно просто
-                  нажать кнопку внизу. Если нужно, я предложу изменить план, а ты решишь, применять или нет.
-                </P>
+                <P>{t('coach.greeting', { name: profile.name })}</P>
               </Bubble>
               {chat.map((m) => {
                 const proposal = m.proposalId ? proposals.find((p) => p.id === m.proposalId) : undefined;
@@ -151,7 +153,7 @@ export default function CoachScreen() {
                 <Bubble role="coach">
                   <Row>
                     <ActivityIndicator color={colors.primary} />
-                    <P muted>Тренер печатает…</P>
+                    <P muted>{t('coach.typing')}</P>
                   </Row>
                 </Bubble>
               ) : null}
@@ -167,13 +169,13 @@ export default function CoachScreen() {
               {QUICK.map((q) => (
                 <Chip
                   key={q.label}
-                  label={q.label}
+                  label={t(q.label)}
                   onPress={() => {
                     if (busy) return;
                     if (q.pick) {
                       setSearch('');
                       setPicking(q.pick);
-                    } else if (q.text) send(q.text);
+                    } else if (q.text) send(t(q.text));
                   }}
                 />
               ))}
@@ -183,7 +185,8 @@ export default function CoachScreen() {
               <TextInput
                 value={text}
                 onChangeText={setText}
-                placeholder="Или напиши свой вопрос…"
+                placeholder={t('coach.inputPlaceholder')}
+                accessibilityLabel={t('coach.inputPlaceholder')}
                 placeholderTextColor={colors.muted}
                 multiline
                 maxLength={1000}
@@ -203,6 +206,8 @@ export default function CoachScreen() {
               />
               <Pressable
                 disabled={busy || !text.trim()}
+                accessibilityRole="button"
+                accessibilityLabel={t('coach.send')}
                 onPress={() => {
                   tap();
                   send(text);
@@ -230,13 +235,13 @@ export default function CoachScreen() {
           onClose={() => setTechFor(null)}
           onResult={(v) => {
             // Подобранный вариант остаётся и в переписке
-            const name = EXERCISES.find((e) => e.id === v.exerciseId)?.name ?? '';
+            const name = getExercise(v.exerciseId)?.name ?? '';
             addChat(
-              { id: uid(), role: 'user', text: `«${name}» даётся тяжело. Подстрой под меня.`, at: new Date().toISOString() },
+              { id: uid(), role: 'user', text: t('coach.hardFor', { name }), at: new Date().toISOString() },
               {
                 id: uid(),
                 role: 'coach',
-                text: `Твой вариант: ${v.variantName}.\n${v.why}\n\n${v.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${v.safety}`,
+                text: `${t('coach.variantMsg', { name: v.variantName })}\n${v.why}\n\n${v.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\n${v.safety}`,
                 at: new Date().toISOString(),
                 videos: v.videos,
               },

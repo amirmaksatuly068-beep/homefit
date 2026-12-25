@@ -4,33 +4,13 @@
  * превращение шаблона в тренировку плана.
  */
 import { uid } from '../lib/utils';
-import { WARMUP_GENERAL } from './exercises';
+import { Key, t as tr } from '../i18n/core';
+import { warmupGeneral } from './exercises';
 import { abilityOk, basePrescription, estimateMinutes, lastPerformance } from './planner';
 import { availableWeights, hasEquipment, snapWeight } from './safety';
 import { Category, CustomTemplate, Exercise, HealthArea, Level, PlannedExercise, PlannedWorkout, Profile, WorkoutLog } from './types';
 
 const LEVEL_RANK: Record<Level, number> = { beginner: 0, intermediate: 1, advanced: 2 };
-
-const EQUIPMENT_NAME: Record<Exercise['equipment'], string> = {
-  kettlebell: 'гири',
-  dumbbell: 'гантелей',
-  pullup_bar: 'турника',
-  dip_bars: 'брусьев',
-  bodyweight: '',
-};
-
-const AREA_NAME: Record<HealthArea, string> = {
-  knee: 'колени',
-  lower_back: 'поясницу',
-  shoulder: 'плечи',
-  elbow: 'локти',
-  wrist: 'запястья',
-  neck: 'шею',
-  hip: 'тазобедренный сустав',
-  ankle: 'голеностоп',
-  heart: 'сердце',
-  hypertension: 'давление',
-};
 
 /**
  * Почему упражнение может не подойти пользователю. Пустой список — подходит.
@@ -38,12 +18,12 @@ const AREA_NAME: Record<HealthArea, string> = {
  */
 export function exerciseWarnings(ex: Exercise, profile: Profile, extraAreas: HealthArea[] = []): string[] {
   const out: string[] = [];
-  if (!hasEquipment(ex, profile.equipment)) out.push(`У тебя в анкете нет ${EQUIPMENT_NAME[ex.equipment]}.`);
+  if (!hasEquipment(ex, profile.equipment)) out.push(tr('custom.noEquipment', { item: tr(`custom.eq.${ex.equipment}` as Key) }));
   const areas = new Set<HealthArea>([...profile.healthAreas, ...extraAreas]);
   const bad = ex.contraindications.filter((c) => areas.has(c));
-  if (bad.length) out.push(`Нагружает ${bad.map((c) => AREA_NAME[c]).join(', ')} — у тебя там ограничения.`);
-  if (LEVEL_RANK[ex.level] > LEVEL_RANK[profile.level]) out.push('Упражнение сложнее твоего уровня.');
-  else if (!abilityOk(ex, profile)) out.push('По мини-тесту ты к нему пока не готов.');
+  if (bad.length) out.push(tr('custom.loads', { list: bad.map((c) => tr(`custom.area.${c}`)).join(', ') }));
+  if (LEVEL_RANK[ex.level] > LEVEL_RANK[profile.level]) out.push(tr('custom.tooHard'));
+  else if (!abilityOk(ex, profile)) out.push(tr('custom.notReady'));
   return out;
 }
 
@@ -114,9 +94,9 @@ export function templateToWorkout(
   return {
     id: uid(),
     date,
-    title: t.title.trim().slice(0, 60) || 'Моя тренировка',
+    title: t.title.trim().slice(0, 60) || tr('builder.defaultTitle'),
     focus,
-    warmup: t.warmup.length ? t.warmup : WARMUP_GENERAL,
+    warmup: t.warmup.length ? t.warmup : warmupGeneral(),
     exercises,
     estMinutes: estimateMinutes(exercises),
     source: 'custom',

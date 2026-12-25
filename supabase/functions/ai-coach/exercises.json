@@ -1,259 +1,316 @@
 {
   "kb_swing": {
     "name": "Махи гирей двумя руками",
+    "nameEn": "Two-hand kettlebell swing",
     "equipment": "kettlebell",
     "easier": "kb_deadlift",
     "harder": "kb_swing_one_arm"
   },
   "kb_swing_one_arm": {
     "name": "Махи гирей одной рукой",
+    "nameEn": "One-arm kettlebell swing",
     "equipment": "kettlebell",
     "easier": "kb_swing"
   },
   "kb_deadlift": {
     "name": "Становая тяга с гирей",
+    "nameEn": "Kettlebell deadlift",
     "equipment": "kettlebell",
     "harder": "kb_swing"
   },
   "kb_goblet_squat": {
     "name": "Гоблет-присед с гирей",
+    "nameEn": "Kettlebell goblet squat",
     "equipment": "kettlebell"
   },
   "kb_press": {
     "name": "Жим гири стоя одной рукой",
+    "nameEn": "Standing one-arm kettlebell press",
     "equipment": "kettlebell",
     "easier": "db_shoulder_press"
   },
   "kb_clean": {
     "name": "Взятие гири на грудь",
+    "nameEn": "Kettlebell clean",
     "equipment": "kettlebell"
   },
   "kb_snatch": {
     "name": "Рывок гири",
+    "nameEn": "Kettlebell snatch",
     "equipment": "kettlebell"
   },
   "kb_row": {
     "name": "Тяга гири в наклоне",
+    "nameEn": "Bent-over kettlebell row",
     "equipment": "kettlebell"
   },
   "kb_turkish_getup": {
     "name": "Турецкий подъём",
+    "nameEn": "Turkish get-up",
     "equipment": "kettlebell"
   },
   "kb_lunge": {
     "name": "Выпады с гирей",
+    "nameEn": "Kettlebell lunges",
     "equipment": "kettlebell"
   },
   "kb_russian_twist": {
     "name": "Русские скручивания с гирей",
+    "nameEn": "Kettlebell Russian twist",
     "equipment": "kettlebell"
   },
   "db_floor_press": {
     "name": "Жим гантелей лёжа на полу",
+    "nameEn": "Dumbbell floor press",
     "equipment": "dumbbell"
   },
   "db_shoulder_press": {
     "name": "Жим гантелей сидя/стоя",
+    "nameEn": "Dumbbell shoulder press (seated/standing)",
     "equipment": "dumbbell",
     "harder": "kb_press"
   },
   "db_row": {
     "name": "Тяга гантели в наклоне",
+    "nameEn": "Bent-over dumbbell row",
     "equipment": "dumbbell"
   },
   "db_goblet_squat": {
     "name": "Гоблет-присед с гантелью",
+    "nameEn": "Dumbbell goblet squat",
     "equipment": "dumbbell"
   },
   "db_rdl": {
     "name": "Румынская тяга с гантелями",
+    "nameEn": "Dumbbell Romanian deadlift",
     "equipment": "dumbbell"
   },
   "db_lunge": {
     "name": "Выпады с гантелями",
+    "nameEn": "Dumbbell lunges",
     "equipment": "dumbbell"
   },
   "db_bulgarian": {
     "name": "Болгарские сплит-приседания",
+    "nameEn": "Bulgarian split squat",
     "equipment": "dumbbell"
   },
   "db_curl": {
     "name": "Сгибания рук с гантелями",
+    "nameEn": "Dumbbell biceps curl",
     "equipment": "dumbbell"
   },
   "db_hammer_curl": {
     "name": "Молотки с гантелями",
+    "nameEn": "Dumbbell hammer curl",
     "equipment": "dumbbell"
   },
   "db_lateral_raise": {
     "name": "Махи гантелями в стороны",
+    "nameEn": "Dumbbell lateral raise",
     "equipment": "dumbbell"
   },
   "db_overhead_ext": {
     "name": "Французский жим гантели",
+    "nameEn": "Overhead dumbbell triceps extension",
     "equipment": "dumbbell"
   },
   "db_thruster": {
     "name": "Трастеры с гантелями",
+    "nameEn": "Dumbbell thrusters",
     "equipment": "dumbbell"
   },
   "db_renegade_row": {
     "name": "Тяга гантелей в упоре лёжа",
+    "nameEn": "Renegade row",
     "equipment": "dumbbell"
   },
   "db_calf_raise": {
     "name": "Подъёмы на носки с гантелями",
+    "nameEn": "Dumbbell calf raise",
     "equipment": "dumbbell"
   },
   "bar_dead_hang": {
     "name": "Вис на турнике",
+    "nameEn": "Dead hang",
     "equipment": "pullup_bar",
     "harder": "bar_scap_pull"
   },
   "bar_scap_pull": {
     "name": "Лопаточные подтягивания",
+    "nameEn": "Scapular pull-ups",
     "equipment": "pullup_bar",
     "easier": "bar_dead_hang",
     "harder": "bar_negative_pullup"
   },
   "bar_negative_pullup": {
     "name": "Негативные подтягивания",
+    "nameEn": "Negative pull-ups",
     "equipment": "pullup_bar",
     "easier": "bar_scap_pull",
     "harder": "bar_pullup"
   },
   "bar_pullup": {
     "name": "Подтягивания",
+    "nameEn": "Pull-ups",
     "equipment": "pullup_bar",
     "easier": "bar_negative_pullup",
     "harder": "bar_weighted_pullup"
   },
   "bar_chinup": {
     "name": "Подтягивания обратным хватом",
+    "nameEn": "Chin-ups",
     "equipment": "pullup_bar"
   },
   "bar_weighted_pullup": {
     "name": "Подтягивания с отягощением",
+    "nameEn": "Weighted pull-ups",
     "equipment": "pullup_bar",
     "easier": "bar_pullup"
   },
   "bar_hanging_knee_raise": {
     "name": "Подъём коленей в висе",
+    "nameEn": "Hanging knee raise",
     "equipment": "pullup_bar",
     "harder": "bar_toes_to_bar"
   },
   "bar_toes_to_bar": {
     "name": "Ноги к перекладине",
+    "nameEn": "Toes to bar",
     "equipment": "pullup_bar",
     "easier": "bar_hanging_knee_raise"
   },
   "bar_l_hang": {
     "name": "Уголок в висе",
+    "nameEn": "Hanging L-sit",
     "equipment": "pullup_bar"
   },
   "bar_muscle_up_negative": {
     "name": "Негативный выход силой",
+    "nameEn": "Negative muscle-up",
     "equipment": "pullup_bar",
     "harder": "bar_muscle_up"
   },
   "bar_muscle_up": {
     "name": "Выход силой",
+    "nameEn": "Muscle-up",
     "equipment": "pullup_bar",
     "easier": "bar_muscle_up_negative"
   },
   "dip_support_hold": {
     "name": "Удержание упора на брусьях",
+    "nameEn": "Dip support hold",
     "equipment": "dip_bars",
     "harder": "dip_negative"
   },
   "dip_negative": {
     "name": "Негативные отжимания на брусьях",
+    "nameEn": "Negative dips",
     "equipment": "dip_bars",
     "harder": "dip"
   },
   "dip": {
     "name": "Отжимания на брусьях",
+    "nameEn": "Dips",
     "equipment": "dip_bars",
     "easier": "dip_negative",
     "harder": "dip_weighted"
   },
   "dip_weighted": {
     "name": "Отжимания на брусьях с весом",
+    "nameEn": "Weighted dips",
     "equipment": "dip_bars",
     "easier": "dip"
   },
   "dip_knee_raise": {
     "name": "Подъём коленей в упоре на брусьях",
+    "nameEn": "Knee raise on dip bars",
     "equipment": "dip_bars"
   },
   "bw_incline_pushup": {
     "name": "Отжимания от опоры",
+    "nameEn": "Incline push-ups",
     "equipment": "bodyweight",
     "harder": "bw_pushup"
   },
   "bw_pushup": {
     "name": "Отжимания от пола",
+    "nameEn": "Push-ups",
     "equipment": "bodyweight",
     "easier": "bw_incline_pushup",
     "harder": "bw_diamond_pushup"
   },
   "bw_diamond_pushup": {
     "name": "Узкие отжимания",
+    "nameEn": "Close-grip push-ups",
     "equipment": "bodyweight",
     "easier": "bw_pushup",
     "harder": "bw_archer_pushup"
   },
   "bw_archer_pushup": {
     "name": "Отжимания «лучник»",
+    "nameEn": "Archer push-ups",
     "equipment": "bodyweight",
     "easier": "bw_diamond_pushup"
   },
   "bw_pike_pushup": {
     "name": "Отжимания в складке (пайк)",
+    "nameEn": "Pike push-ups",
     "equipment": "bodyweight"
   },
   "bw_squat": {
     "name": "Приседания",
+    "nameEn": "Squats",
     "equipment": "bodyweight"
   },
   "bw_glute_bridge": {
     "name": "Ягодичный мост",
+    "nameEn": "Glute bridge",
     "equipment": "bodyweight"
   },
   "bw_lunge": {
     "name": "Выпады назад",
+    "nameEn": "Reverse lunges",
     "equipment": "bodyweight"
   },
   "bw_pistol_assisted": {
     "name": "Пистолетик с опорой",
+    "nameEn": "Assisted pistol squat",
     "equipment": "bodyweight"
   },
   "bw_plank": {
     "name": "Планка",
+    "nameEn": "Plank",
     "equipment": "bodyweight"
   },
   "bw_side_plank": {
     "name": "Боковая планка",
+    "nameEn": "Side plank",
     "equipment": "bodyweight"
   },
   "bw_hollow_hold": {
     "name": "Лодочка (hollow hold)",
+    "nameEn": "Hollow hold",
     "equipment": "bodyweight"
   },
   "bw_dead_bug": {
     "name": "Мёртвый жук",
+    "nameEn": "Dead bug",
     "equipment": "bodyweight"
   },
   "bw_burpee": {
     "name": "Бёрпи",
+    "nameEn": "Burpees",
     "equipment": "bodyweight"
   },
   "bw_mountain_climber": {
     "name": "Скалолаз",
+    "nameEn": "Mountain climbers",
     "equipment": "bodyweight"
   },
   "bw_australian_row": {
     "name": "Австралийские подтягивания",
+    "nameEn": "Australian pull-ups (inverted row)",
     "equipment": "pullup_bar",
     "harder": "bar_pullup"
   }

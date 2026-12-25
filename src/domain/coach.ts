@@ -4,6 +4,7 @@
  * - проверка предложений ИИ (через sanitizeWorkout) и их применение к плану;
  * - запасные ответы, когда ИИ не подключён.
  */
+import { t } from '../i18n/core';
 import { EXERCISES, getExercise } from './exercises';
 import { abilityOk, basePrescription, estimateMinutes, fitToTime, lastWeightsMap } from './planner';
 import { allowedExercises, availableWeights, hasEquipment, sanitizeExercises, sanitizeWorkout, snapWeight } from './safety';
@@ -62,12 +63,12 @@ export function youtubeSearchUrl(query: string): string {
 }
 
 export function techniqueQuery(exerciseName: string): string {
-  return `${exerciseName} техника выполнения`;
+  return t('video.query', { name: exerciseName });
 }
 
 /** Ссылка на поиск YouTube — работает всегда, даже без ключей. */
 export function fallbackVideo(exerciseName: string): VideoLink {
-  return { title: `Найти видео на YouTube: «${exerciseName}»`, url: youtubeSearchUrl(techniqueQuery(exerciseName)), isSearch: true };
+  return { title: t('video.find', { name: exerciseName }), url: youtubeSearchUrl(techniqueQuery(exerciseName)), isSearch: true };
 }
 
 /** Добавляет к найденным видео ссылку на поиск (или делает её единственной, если видео нет). */
@@ -127,6 +128,32 @@ const STOP_PREFIXES = [
   'тяжел',
   'легк',
   'побал',
+  // английские
+  'what',
+  'when',
+  'with',
+  'should',
+  'could',
+  'would',
+  'make',
+  'show',
+  'please',
+  'plan',
+  'train',
+  'workout',
+  'exerc',
+  'techn',
+  'form',
+  'prop',
+  'correct',
+  'today',
+  'tomorrow',
+  'week',
+  'hard',
+  'easy',
+  'hurt',
+  'pain',
+  'help',
 ];
 
 const isStop = (w: string) => STOP_PREFIXES.some((p) => w.startsWith(p));
@@ -144,8 +171,9 @@ export function matchExercise(text: string): Exercise | undefined {
     .split(' ')
     .filter((w) => w.length >= 4 && !isStop(w));
   if (!words.length) return undefined;
-  let best: { ex: Exercise; score: number } | undefined;
-  for (const ex of EXERCISES) {
+  let best: { id: string; score: number } | undefined;
+  // ищем по названиям на обоих языках: вопрос может быть на любом
+  for (const ex of [...EXERCISES, ...EXERCISES.map((e) => getExercise(e.id, 'en')!)]) {
     const nameWords = normalize(ex.name)
       .split(' ')
       .filter((w) => w.length >= 3);
@@ -153,16 +181,16 @@ export function matchExercise(text: string): Exercise | undefined {
     const hits = nameWords.filter((nw) => words.some((w) => wordsMatch(w, nw))).length;
     // доля совпавших слов названия; при равенстве — более длинное название (точнее)
     const score = hits / nameWords.length + hits * 0.01;
-    if (hits && (!best || score > best.score)) best = { ex, score };
+    if (hits && (!best || score > best.score)) best = { id: ex.id, score };
   }
-  return best && best.score >= 0.5 ? best.ex : undefined;
+  return best && best.score >= 0.5 ? getExercise(best.id) : undefined;
 }
 
 // ───────────── Описание изменений ─────────────
 
 export function prescriptionShort(pe: Partial<PlannedExercise>): string {
-  const body = pe.seconds != null ? `${pe.sets}×${pe.seconds} с` : `${pe.sets}×${pe.reps ?? '?'}`;
-  return pe.weightKg != null ? `${body}, ${pe.weightKg} кг` : body;
+  const body = pe.seconds != null ? `${pe.sets}×${pe.seconds} ${t('common.sec')}` : `${pe.sets}×${pe.reps ?? '?'}`;
+  return pe.weightKg != null ? `${body}, ${pe.weightKg} ${t('common.kg')}` : body;
 }
 
 /** Человеческое описание разницы «было → стало» по одной тренировке. */
@@ -244,7 +272,7 @@ export function buildProposal(
   if (!changes.length) return null;
   return {
     id,
-    summary: String(summary ?? '').slice(0, 400) || 'Тренер предлагает скорректировать ближайшие тренировки.',
+    summary: String(summary ?? '').slice(0, 400) || t('proposal.defaultSummary'),
     changes,
     status: 'pending',
     createdAt: new Date().toISOString(),
@@ -285,16 +313,14 @@ export function offlineReply(text: string, focusExerciseId?: string): { text: st
   const ex = (focusExerciseId && getExercise(focusExerciseId)) || matchExercise(text);
   if (ex) {
     const steps = ex.steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
-    const tips = ex.tips?.length ? `\n\nСоветы:\n${ex.tips.map((t) => `• ${t}`).join('\n')}` : '';
+    const tips = ex.tips?.length ? `\n\n${t('offline.tips')}\n${ex.tips.map((tip) => `• ${tip}`).join('\n')}` : '';
     return {
-      text: `${ex.name}\n\n${ex.description}\n\nТехника:\n${steps}${tips}`,
+      text: `${ex.name}\n\n${ex.description}\n\n${t('offline.technique')}\n${steps}${tips}`,
       videos: [fallbackVideo(ex.name)],
     };
   }
   return {
-    text:
-      'Сейчас ИИ-тренер не подключён, поэтому я умею только показывать технику упражнений. ' +
-      'Нажми «Как делать упражнение?» и выбери упражнение из списка. Чтобы тренер отвечал на любые вопросы, его нужно подключить через «Пульт HomeFit».',
+    text: t('offline.noAi'),
   };
 }
 
@@ -302,14 +328,20 @@ export function offlineReply(text: string, focusExerciseId?: string): { text: st
 
 export type TechniqueReason = 'heavy' | 'range' | 'pain' | 'no_equipment' | 'space' | 'harder';
 
-export const TECHNIQUE_REASONS: { id: TechniqueReason; label: string }[] = [
-  { id: 'heavy', label: '🏋️ Тяжёлый вес' },
-  { id: 'range', label: '📐 Не хватает сил на полную амплитуду' },
-  { id: 'pain', label: '🤕 Больно или неудобно' },
-  { id: 'no_equipment', label: '🧰 Нет нужного инвентаря' },
-  { id: 'space', label: '🏠 Мало места' },
-  { id: 'harder', label: '💪 Хочу сложнее' },
-];
+/** Причины для «Подстроить под меня»; подпись — t(`tech.reason.${id}`). */
+export const TECHNIQUE_REASONS: TechniqueReason[] = ['heavy', 'range', 'pain', 'no_equipment', 'space', 'harder'];
+
+/** Заметка «Мой вариант: …» у упражнения в тренировке. */
+export function variantNote(name: string): string {
+  return t('tech.myVariantNote', { name }).slice(0, 200);
+}
+
+/** Заметка — это личный вариант (на любом языке, в том числе сохранённая до смены языка). */
+export function isVariantNote(note: string | undefined): boolean {
+  return (
+    !!note && (note.startsWith(t('tech.myVariantNote', { name: '' }, 'ru')) || note.startsWith(t('tech.myVariantNote', { name: '' }, 'en')))
+  );
+}
 
 /** Личный вариант упражнения, подобранный под пользователя. */
 export interface TechniqueVariant {
@@ -355,7 +387,7 @@ const strList = (v: unknown, n: number, max: number) =>
     .slice(0, n);
 
 export function variantVideoSearch(name: string): VideoLink {
-  return { title: `Найти видео на YouTube: «${name}»`, url: youtubeSearchUrl(`${name} техника`), isSearch: true };
+  return { title: t('video.find', { name }), url: youtubeSearchUrl(t('video.queryShort', { name })), isSearch: true };
 }
 
 /**
@@ -384,7 +416,7 @@ export function sanitizeTechnique(
     new Set([target.id]),
     lastWeightsMap(logs),
   );
-  const variantName = str(raw.variantName, 80) || (swapId ? target.name : `${ex.name}: мой вариант`);
+  const variantName = str(raw.variantName, 80) || (swapId ? target.name : t('tech.myVariantName', { name: ex.name }));
   const steps = strList(raw.steps, 8, 220);
   return {
     exerciseId,
@@ -394,9 +426,9 @@ export function sanitizeTechnique(
     amplitude: str(raw.amplitude, 300),
     steps: steps.length ? steps : target.steps,
     cues: strList(raw.cues, 6, 160),
-    safety: str(raw.safety, 300) || 'Если появляется острая боль — остановись.',
+    safety: str(raw.safety, 300) || t('tech.safety'),
     swapExerciseId: swapId,
-    prescription: { ...(clean ?? basePrescription(target, profile)), note: `Мой вариант: ${variantName}`.slice(0, 200) },
+    prescription: { ...(clean ?? basePrescription(target, profile)), note: variantNote(variantName) },
     videos: withFallbackFor(videos, variantName),
     source: 'ai',
     createdAt: new Date().toISOString(),
@@ -411,25 +443,6 @@ function withFallbackFor(videos: VideoLink[] | undefined, name: string): VideoLi
   const list = (videos ?? []).filter((v) => v && typeof v.url === 'string' && /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(v.url));
   return [...list.slice(0, 3), variantVideoSearch(name)];
 }
-
-const HOME_SETUP: Record<Exercise['category'], string> = {
-  push: 'Упор в диван или стол: руки на край, тело прямое. Чем выше опора, тем легче.',
-  legs: 'Присед на диван или стул: медленно садись и вставай, не плюхаясь.',
-  pull: 'Тяга под столом (австралийские подтягивания) или тяга полотенца, зацепленного за ручку закрытой двери.',
-  core: 'Колени согнуты, стопы на полу, поясница прижата к полу.',
-  full: 'Сначала отработай движение без веса: наклон с палкой вдоль спины, затем ягодичный мост с плечами на диване.',
-  skill: 'Разбей элемент на части: висы, негативы и удержания вместо полного движения.',
-};
-
-const REASON_TIP: Record<TechniqueReason, string> = {
-  heavy: 'Возьми вес на ступень легче (или без веса), пока техника не станет уверенной.',
-  range:
-    'Работай в неполной амплитуде: опускайся только до середины, где ещё контролируешь движение. Каждую неделю добавляй немного глубины.',
-  pain: 'Двигайся только в безболезненной амплитуде и медленно (3 секунды вниз).',
-  no_equipment: 'Замени снаряд подручным: рюкзак с книгами или бутылки с водой вместо гири и гантели, диван или стул — как опора.',
-  space: 'Делай упражнение на месте, без шагов и прыжков.',
-  harder: 'Двигайся медленнее (3–4 секунды вниз) и добавь паузу внизу.',
-};
 
 /** Вариант по правилам — когда ИИ не подключён или недоступен. */
 export function offlineTechnique(
@@ -465,27 +478,23 @@ export function offlineTechnique(
   const variantName = rs.includes('harder')
     ? swap
       ? swap.name
-      : `${ex.name}: медленный темп`
+      : t('tech.slowTempo', { name: ex.name })
     : swap
-      ? `${swap.name} (легче, чем «${ex.name}»)`
-      : `${ex.name}: облегчённый вариант`;
+      ? t('tech.easierThan', { swap: swap.name, name: ex.name })
+      : t('tech.lighter', { name: ex.name });
   const [clean] = sanitizeExercises([pe], profile, new Set([target.id]), lastWeightsMap(logs));
   return {
     exerciseId,
     variantName,
-    why: rs.includes('harder')
-      ? 'Следующий шаг прогрессии из каталога.'
-      : 'Облегчённый вариант из справочника. Когда сделаешь все подходы легко — возвращайся к основному упражнению.',
-    setup: rs.includes('harder') ? '' : HOME_SETUP[target.category],
-    amplitude: rs.includes('range') || rs.includes('pain') ? REASON_TIP.range : '',
-    steps: [...rs.map((r) => REASON_TIP[r]), ...target.steps.slice(0, 4)],
+    why: rs.includes('harder') ? t('tech.whyHarder') : t('tech.whyEasier'),
+    setup: rs.includes('harder') ? '' : t(`tech.setup.${target.category}`),
+    amplitude: rs.includes('range') || rs.includes('pain') ? t('tech.tip.range') : '',
+    steps: [...rs.map((r) => t(`tech.tip.${r}`)), ...target.steps.slice(0, 4)],
     cues: target.tips?.slice(0, 3) ?? [],
-    safety: rs.includes('pain')
-      ? 'Если боль острая или не проходит — прекрати упражнение и обратись к врачу.'
-      : 'Если появляется острая боль — остановись.',
+    safety: rs.includes('pain') ? t('tech.safetyPain') : t('tech.safety'),
     swapExerciseId: swap?.id,
-    prescription: { ...(clean ?? pe), note: `Мой вариант: ${variantName}`.slice(0, 200) },
-    videos: [variantVideoSearch(swap ? swap.name : `${ex.name} облегчённый вариант`)],
+    prescription: { ...(clean ?? pe), note: variantNote(variantName) },
+    videos: [variantVideoSearch(swap ? swap.name : t('tech.lighterQuery', { name: ex.name }))],
     source: 'offline',
     createdAt: new Date().toISOString(),
   };

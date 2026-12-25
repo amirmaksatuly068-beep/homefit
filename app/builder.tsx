@@ -5,10 +5,10 @@ import { Pressable, Text, View } from 'react-native';
 import { EQUIPMENT_ICON } from '../src/components/ExerciseList';
 import { Button, Card, Chip, Input, Label, P, Row, Screen, tap } from '../src/components/ui';
 import { defaultPrescription, exerciseWarnings, normalizeCustomExercise, usesWeight } from '../src/domain/custom';
-import { EXERCISES, getExercise } from '../src/domain/exercises';
+import { getExercise, listExercises } from '../src/domain/exercises';
 import { estimateMinutes } from '../src/domain/planner';
 import { CustomTemplate, EquipmentType, PlannedExercise } from '../src/domain/types';
-import { EQUIPMENT_LABEL } from '../src/i18n/ru';
+import { EQUIPMENT_LABEL, t as tr, useT } from '../src/i18n';
 import { confirmAction } from '../src/lib/dialog';
 import { uid } from '../src/lib/utils';
 import { useAppStore } from '../src/store/useAppStore';
@@ -31,15 +31,16 @@ export default function Builder() {
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
   const [eq, setEq] = useState<EquipmentType | null>(null);
+  const { t, lang } = useT();
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: picking ? 'Добавить упражнение' : existing ? 'Изменить тренировку' : 'Моя тренировка' });
-  }, [navigation, picking, existing]);
+    navigation.setOptions({ title: picking ? tr('builder.addExercise') : existing ? tr('builder.editTitle') : tr('builder.defaultTitle') });
+  }, [navigation, picking, existing, lang]);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase().replace(/ё/g, 'е');
-    return EXERCISES.filter((e) => (!s || e.name.toLowerCase().replace(/ё/g, 'е').includes(s)) && (!eq || e.equipment === eq));
-  }, [q, eq]);
+    return listExercises(lang).filter((e) => (!s || e.name.toLowerCase().replace(/ё/g, 'е').includes(s)) && (!eq || e.equipment === eq));
+  }, [q, eq, lang]);
 
   if (!profile) return null;
 
@@ -52,16 +53,16 @@ export default function Builder() {
       setQ('');
     };
     if (items.some((x) => x.exerciseId === exId)) {
-      confirmAction('Уже есть', `«${ex.name}» уже в тренировке. Добавить ещё раз?`, 'Добавить', doAdd, false);
+      confirmAction(t('builder.duplicateTitle'), t('builder.duplicateText', { name: ex.name }), t('common.add'), doAdd, false);
       return;
     }
     const warnings = exerciseWarnings(ex, profile);
     if (warnings.length) {
       // Неподходящее упражнение — только с согласия пользователя
       confirmAction(
-        '⚠️ Это упражнение тебе может не подойти',
-        `${warnings.join('\n')}\n\nВсё равно добавить «${ex.name}»?`,
-        'Добавить',
+        t('builder.warnTitle'),
+        t('builder.warnText', { warnings: warnings.join('\n'), name: ex.name }),
+        t('common.add'),
         doAdd,
       );
       return;
@@ -88,7 +89,7 @@ export default function Builder() {
       .filter((x): x is PlannedExercise => !!x);
     return {
       id: existing?.id ?? uid(),
-      title: title.trim() || 'Моя тренировка',
+      title: title.trim() || t('builder.defaultTitle'),
       exercises,
       warmup: existing?.warmup ?? [],
       createdAt: existing?.createdAt ?? now,
@@ -102,9 +103,9 @@ export default function Builder() {
   };
 
   const startNow = () => {
-    const t = build();
-    saveTemplate(t);
-    const wid = startTemplateToday(t.id);
+    const tpl = build();
+    saveTemplate(tpl);
+    const wid = startTemplateToday(tpl.id);
     if (wid) router.replace(`/checkin?id=${wid}`);
   };
 
@@ -112,20 +113,22 @@ export default function Builder() {
   if (picking) {
     return (
       <Screen edges={['bottom']}>
-        <Input value={q} onChangeText={setQ} placeholder="Поиск: подтягивания, гиря…" autoFocus />
+        <Input value={q} onChangeText={setQ} placeholder={t('coach.search')} accessibilityLabel={t('ex.search')} autoFocus />
         <Row gap={8} style={{ flexWrap: 'wrap', marginTop: 10, marginBottom: 6 }}>
           {EQ.map((x) => (
             <Chip key={x} label={EQUIPMENT_LABEL[x]} selected={eq === x} onPress={() => setEq(eq === x ? null : x)} />
           ))}
         </Row>
         <P muted style={{ fontSize: 12, marginBottom: 6 }}>
-          ⚠️ — упражнение может тебе не подойти (инвентарь, здоровье или уровень).
+          {t('builder.warnLegend')}
         </P>
         {list.map((e) => {
           const warn = exerciseWarnings(e, profile).length > 0;
           return (
             <Pressable
               key={e.id}
+              accessibilityRole="button"
+              accessibilityLabel={warn ? `${e.name}. ${t('builder.warnBadge')}` : e.name}
               onPress={() => {
                 tap();
                 add(e.id);
@@ -146,7 +149,7 @@ export default function Builder() {
             </Pressable>
           );
         })}
-        <Button title="Назад" variant="ghost" style={{ marginTop: 16 }} onPress={() => setPicking(false)} />
+        <Button title={t('common.back')} variant="ghost" style={{ marginTop: 16 }} onPress={() => setPicking(false)} />
       </Screen>
     );
   }
@@ -159,22 +162,35 @@ export default function Builder() {
       footer={
         <View style={{ gap: 10 }}>
           <P muted style={{ textAlign: 'center', fontSize: 13 }}>
-            {items.length ? `${items.length} упр. · ≈ ${minutes} мин с разминкой` : 'Добавь хотя бы одно упражнение'}
+            {items.length ? t('builder.summary', { n: items.length, min: minutes }) : t('builder.empty')}
           </P>
           <Row gap={10}>
-            <Button title="Сохранить" variant="secondary" icon="save-outline" style={{ flex: 1 }} disabled={!items.length} onPress={save} />
-            <Button title="Начать сейчас" icon="play" style={{ flex: 1 }} disabled={!items.length} onPress={startNow} />
+            <Button
+              title={t('common.save')}
+              variant="secondary"
+              icon="save-outline"
+              style={{ flex: 1 }}
+              disabled={!items.length}
+              onPress={save}
+            />
+            <Button title={t('builder.startNow')} icon="play" style={{ flex: 1 }} disabled={!items.length} onPress={startNow} />
           </Row>
         </View>
       }
     >
-      <Label>Название</Label>
-      <Input value={title} onChangeText={setTitle} placeholder="Например: Турник и пресс" maxLength={60} />
+      <Label>{t('builder.name')}</Label>
+      <Input
+        value={title}
+        onChangeText={setTitle}
+        placeholder={t('builder.namePlaceholder')}
+        accessibilityLabel={t('builder.name')}
+        maxLength={60}
+      />
 
-      <Label style={{ marginTop: 20 }}>Упражнения</Label>
+      <Label style={{ marginTop: 20 }}>{t('builder.exercises')}</Label>
       {!items.length ? (
         <P muted style={{ marginBottom: 10 }}>
-          Пока пусто. Нажми «Добавить упражнение» и выбери из списка.
+          {t('builder.emptyList')}
         </P>
       ) : null}
 
@@ -187,21 +203,45 @@ export default function Builder() {
             <Row>
               <Text style={{ color: colors.muted, fontWeight: '800', width: 18 }}>{i + 1}</Text>
               <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16, flex: 1 }}>{ex.name}</Text>
-              <IconBtn name="chevron-up" onPress={() => move(i, -1)} disabled={i === 0} />
-              <IconBtn name="chevron-down" onPress={() => move(i, 1)} disabled={i === items.length - 1} />
-              <IconBtn name="trash-outline" color={colors.danger} onPress={() => setItems(items.filter((_, j) => j !== i))} />
+              <IconBtn name="chevron-up" label={t('builder.moveUp', { name: ex.name })} onPress={() => move(i, -1)} disabled={i === 0} />
+              <IconBtn
+                name="chevron-down"
+                label={t('builder.moveDown', { name: ex.name })}
+                onPress={() => move(i, 1)}
+                disabled={i === items.length - 1}
+              />
+              <IconBtn
+                name="trash-outline"
+                label={t('builder.remove', { name: ex.name })}
+                color={colors.danger}
+                onPress={() => setItems(items.filter((_, j) => j !== i))}
+              />
             </Row>
             {warnings.length ? <P style={{ color: colors.warning, fontSize: 12, marginTop: 4 }}>⚠️ {warnings.join(' ')}</P> : null}
             <View style={{ marginTop: 10, gap: 8 }}>
-              <Field label="Подходы" value={pe.sets} step={1} min={1} max={10} onChange={(v) => update(i, { sets: v })} />
+              <Field label={t('builder.sets')} value={pe.sets} step={1} min={1} max={10} onChange={(v) => update(i, { sets: v })} />
               {ex.mode === 'time' ? (
-                <Field label="Секунды" value={pe.seconds ?? 30} step={5} min={5} max={600} onChange={(v) => update(i, { seconds: v })} />
+                <Field
+                  label={t('builder.seconds')}
+                  value={pe.seconds ?? 30}
+                  step={5}
+                  min={5}
+                  max={600}
+                  onChange={(v) => update(i, { seconds: v })}
+                />
               ) : (
-                <Field label="Повторы" value={pe.reps ?? 10} step={1} min={1} max={100} onChange={(v) => update(i, { reps: v })} />
+                <Field
+                  label={t('builder.reps')}
+                  value={pe.reps ?? 10}
+                  step={1}
+                  min={1}
+                  max={100}
+                  onChange={(v) => update(i, { reps: v })}
+                />
               )}
               {usesWeight(ex) ? (
                 <Field
-                  label="Вес, кг"
+                  label={t('builder.weight')}
                   value={pe.weightKg ?? 0}
                   step={ex.equipment === 'dumbbell' ? 1 : 2}
                   min={0}
@@ -209,13 +249,20 @@ export default function Builder() {
                   onChange={(v) => update(i, { weightKg: v || undefined })}
                 />
               ) : null}
-              <Field label="Отдых, с" value={pe.restSec} step={15} min={15} max={300} onChange={(v) => update(i, { restSec: v })} />
+              <Field
+                label={t('builder.rest')}
+                value={pe.restSec}
+                step={15}
+                min={15}
+                max={300}
+                onChange={(v) => update(i, { restSec: v })}
+              />
             </View>
           </Card>
         );
       })}
 
-      <Button title="Добавить упражнение" icon="add" variant="ghost" style={{ marginTop: 6 }} onPress={() => setPicking(true)} />
+      <Button title={t('builder.addExercise')} icon="add" variant="ghost" style={{ marginTop: 6 }} onPress={() => setPicking(true)} />
     </Screen>
   );
 }
@@ -225,16 +272,21 @@ function IconBtn({
   onPress,
   disabled,
   color = colors.muted,
+  label,
 }: {
   name: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   disabled?: boolean;
   color?: string;
+  /** Подпись для экранного диктора (у кнопки только значок). */
+  label: string;
 }) {
   return (
     <Pressable
       hitSlop={6}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={() => {
         tap();
         onPress();
@@ -268,6 +320,8 @@ function Field({
       <Row gap={6}>
         <Pressable
           hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${tr('common.decrease')}`}
           onPress={() => {
             tap();
             set(value - step);
@@ -276,9 +330,16 @@ function Field({
         >
           <Ionicons name="remove" size={16} color={colors.text} />
         </Pressable>
-        <Text style={{ color: colors.text, fontWeight: '700', minWidth: 44, textAlign: 'center' }}>{value}</Text>
+        <Text
+          style={{ color: colors.text, fontWeight: '700', minWidth: 44, textAlign: 'center' }}
+          accessibilityLabel={`${label}: ${value}`}
+        >
+          {value}
+        </Text>
         <Pressable
           hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${tr('common.increase')}`}
           onPress={() => {
             tap();
             set(value + step);

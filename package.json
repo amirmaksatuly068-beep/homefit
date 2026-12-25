@@ -18,7 +18,9 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json}\"",
     "check:secrets": "node tools/check-secrets.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run format:check && jest --ci",
+    "gen:exercises": "node tools/gen-exercises.mjs",
+    "check:exercises": "node tools/gen-exercises.mjs --check",
+    "verify": "npm run lint && npm run typecheck && npm run format:check && npm run check:exercises && jest --ci",
     "test:coverage": "jest --ci --coverage",
     "build:e2e": "node e2e/build.mjs",
     "test:e2e": "playwright test"
@@ -33,6 +35,8 @@
     "collectCoverageFrom": [
       "src/domain/**/*.ts",
       "src/lib/ai.ts",
+      "src/i18n/core.ts",
+      "src/i18n/lang.ts",
       "src/store/**/*.ts",
       "supabase/functions/ai-coach/logic.ts",
       "!**/__tests__/**"
@@ -77,6 +81,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",

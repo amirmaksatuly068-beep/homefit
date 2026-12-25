@@ -8,6 +8,7 @@ import { confirmAction, notify } from '../lib/dialog';
 import { cloudEnabled } from '../lib/supabase';
 import { todayStr } from '../lib/utils';
 import { useAppStore } from '../store/useAppStore';
+import { t as tr, useT } from '../i18n';
 import { colors, radius } from '../theme';
 import { VideoList } from './coach';
 import { prescriptionText } from './ExerciseList';
@@ -42,7 +43,8 @@ export function TechniqueSheet({
   // состояние берём сразу: если вариант уже сохранён — показываем его, его можно поставить одной кнопкой.
   const [variant, setVariant] = useState<TechniqueVariant | null>(() => useAppStore.getState().techniqueNotes[exerciseId] ?? null);
   const [notice, setNotice] = useState<string | undefined>();
-  const ex = getExercise(exerciseId);
+  const { t, lang } = useT();
+  const ex = getExercise(exerciseId, lang);
 
   if (!ex || !profile) return null;
 
@@ -70,18 +72,18 @@ export function TechniqueSheet({
   const replace = () => {
     if (!variant) return;
     const wid = targetWorkoutId();
-    if (!wid) return notify('Нет тренировки', `«${ex.name}» нет в ближайших тренировках. Вариант можно сохранить для себя.`);
+    if (!wid) return notify(t('tech.noWorkoutTitle'), t('tech.noWorkoutText', { name: ex.name }));
     const doIt = () => {
       const ok = applyVariantToWorkout(wid, variant);
       setTechniqueNote(exerciseId, variant);
       if (ok) {
-        notify('Готово', 'Упражнение заменено на твой вариант.');
+        notify(t('common.done'), t('tech.replaced'));
         onClose();
       }
     };
     const w = useAppStore.getState().plan.find((x) => x.id === wid);
     if (w?.source === 'custom') {
-      confirmAction('Своя тренировка', 'Заменить упражнение в этой тренировке? Сохранённый шаблон не изменится.', 'Заменить', doIt, false);
+      confirmAction(t('tech.customTitle'), t('tech.customText'), t('common.replace'), doIt, false);
     } else doIt();
   };
 
@@ -105,12 +107,12 @@ export function TechniqueSheet({
         >
           <Row style={{ padding: 20, paddingBottom: 8, justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}>
-              <H2>Подстроить под меня</H2>
+              <H2>{t('tech.title')}</H2>
               <P muted style={{ fontSize: 13 }}>
                 {ex.name}
               </P>
             </View>
-            <Pressable onPress={onClose} hitSlop={12}>
+            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
               <Ionicons name="close" size={26} color={colors.text} />
             </Pressable>
           </Row>
@@ -118,23 +120,24 @@ export function TechniqueSheet({
           <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
             {!variant ? (
               <>
-                <Label>Что мешает?</Label>
+                <Label>{t('tech.whatHinders')}</Label>
                 <Row gap={8} style={{ flexWrap: 'wrap' }}>
                   {TECHNIQUE_REASONS.map((r) => (
-                    <Chip key={r.id} label={r.label} selected={reasons.includes(r.id)} onPress={() => toggle(r.id)} />
+                    <Chip key={r} label={t(`tech.reason.${r}`)} selected={reasons.includes(r)} onPress={() => toggle(r)} />
                   ))}
                 </Row>
-                <Label style={{ marginTop: 18 }}>Своими словами (необязательно)</Label>
+                <Label style={{ marginTop: 18 }}>{t('tech.ownWords')}</Label>
                 <Input
                   value={note}
                   onChangeText={setNote}
-                  placeholder="Например: гиря 16 кг тяжёлая, тянет поясницу"
+                  placeholder={t('tech.placeholder')}
+                  accessibilityLabel={t('tech.ownWords')}
                   multiline
                   maxLength={300}
                   style={{ minHeight: 60 }}
                 />
                 <Button
-                  title={loading ? (cloudEnabled ? 'Тренер подбирает…' : 'Подбираю…') : 'Подобрать мой вариант'}
+                  title={loading ? (cloudEnabled ? t('tech.picking') : t('tech.pickingOffline')) : t('tech.pick')}
                   icon="sparkles"
                   loading={loading}
                   disabled={!reasons.length && !note.trim()}
@@ -153,7 +156,7 @@ export function TechniqueSheet({
                 <Card style={{ borderColor: colors.primary }}>
                   <Row style={{ marginBottom: 6 }}>
                     <Ionicons name="sparkles" size={18} color={colors.primary} />
-                    <Text style={{ color: colors.primary, fontWeight: '700', flex: 1 }}>Твой вариант</Text>
+                    <Text style={{ color: colors.primary, fontWeight: '700', flex: 1 }}>{t('tech.yours')}</Text>
                   </Row>
                   <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{variant.variantName}</Text>
                   {variant.why ? (
@@ -171,24 +174,30 @@ export function TechniqueSheet({
                 <VariantDetails v={variant} />
                 {variant.videos?.length ? (
                   <>
-                    <Label style={{ marginTop: 16 }}>Видео</Label>
+                    <Label style={{ marginTop: 16 }}>{t('tech.videos')}</Label>
                     <VideoList videos={variant.videos} />
                   </>
                 ) : null}
 
-                <Button title="Заменить в тренировке" icon="swap-horizontal" style={{ marginTop: 20 }} onPress={replace} />
+                <Button title={t('tech.replaceInWorkout')} icon="swap-horizontal" style={{ marginTop: 20 }} onPress={replace} />
                 <Button
-                  title="Сохранить для меня"
+                  title={t('tech.saveForMe')}
                   icon="bookmark-outline"
                   variant="secondary"
                   style={{ marginTop: 10 }}
                   onPress={() => {
                     setTechniqueNote(exerciseId, variant);
-                    notify('Сохранено', 'Твой вариант будет показываться у этого упражнения.');
+                    notify(t('tech.savedTitle'), t('tech.savedText'));
                     onClose();
                   }}
                 />
-                <Button title="Другой вариант" variant="ghost" icon="refresh" style={{ marginTop: 10 }} onPress={() => setVariant(null)} />
+                <Button
+                  title={t('tech.another')}
+                  variant="ghost"
+                  icon="refresh"
+                  style={{ marginTop: 10 }}
+                  onPress={() => setVariant(null)}
+                />
               </>
             )}
           </ScrollView>
@@ -204,17 +213,17 @@ export function VariantDetails({ v }: { v: TechniqueVariant }) {
     <View>
       {v.setup ? (
         <>
-          <Label style={{ marginTop: 16 }}>Что подготовить</Label>
+          <Label style={{ marginTop: 16 }}>{tr('tech.setup')}</Label>
           <P>{v.setup}</P>
         </>
       ) : null}
       {v.amplitude ? (
         <>
-          <Label style={{ marginTop: 14 }}>Амплитуда</Label>
+          <Label style={{ marginTop: 14 }}>{tr('tech.amplitude')}</Label>
           <P>{v.amplitude}</P>
         </>
       ) : null}
-      <Label style={{ marginTop: 14 }}>Техника</Label>
+      <Label style={{ marginTop: 14 }}>{tr('tech.technique')}</Label>
       {v.steps.map((s, i) => (
         <Row key={i} gap={10} style={{ alignItems: 'flex-start', marginBottom: 8 }}>
           <View
@@ -234,7 +243,7 @@ export function VariantDetails({ v }: { v: TechniqueVariant }) {
       ))}
       {v.cues.length ? (
         <>
-          <Label style={{ marginTop: 8 }}>Подсказки</Label>
+          <Label style={{ marginTop: 8 }}>{tr('tech.cues')}</Label>
           {v.cues.map((c, i) => (
             <P key={i} style={{ marginBottom: 4 }}>
               • {c}

@@ -1,4 +1,5 @@
 import { Alert, Platform } from 'react-native';
+import { t } from '../i18n/core';
 
 /** Подтверждение, работающее и на телефоне, и в браузере. */
 export function confirmAction(title: string, message: string, okText: string, onOk: () => void, destructive = true) {
@@ -7,7 +8,7 @@ export function confirmAction(title: string, message: string, okText: string, on
     return;
   }
   Alert.alert(title, message, [
-    { text: 'Отмена', style: 'cancel' },
+    { text: t('common.cancel'), style: 'cancel' },
     { text: okText, style: destructive ? 'destructive' : 'default', onPress: onOk },
   ]);
 }

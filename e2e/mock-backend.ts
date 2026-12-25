@@ -100,6 +100,8 @@ function aiCoach(body: Json): Json {
 
 export interface MockLog {
   aiActions: string[];
+  /** action and interface language of every ai-coach request */
+  requests: { action: string; lang: unknown }[];
   unexpected: string[];
   /** raw bodies of error reports the app sent to (fake) Sentry */
   sentry: string[];
@@ -107,7 +109,7 @@ export interface MockLog {
 
 /** Routes every request to the fake backend. Returns a log the test can assert on. */
 export async function mockBackend(page: Page): Promise<MockLog> {
-  const log: MockLog = { aiActions: [], unexpected: [], sentry: [] };
+  const log: MockLog = { aiActions: [], requests: [], unexpected: [], sentry: [] };
   await page.route('https://*.ingest.de.sentry.io/**', async (route) => {
     log.sentry.push(route.request().postData() ?? '');
     await route.fulfill({ status: 200, headers: CORS, body: '{}' });
@@ -130,6 +132,7 @@ export async function mockBackend(page: Page): Promise<MockLog> {
     if (url.pathname === '/functions/v1/ai-coach') {
       const body = (req.postDataJSON() ?? {}) as Json;
       log.aiActions.push(String(body.action));
+      log.requests.push({ action: String(body.action), lang: body.lang });
       return reply(200, aiCoach(body));
     }
     log.unexpected.push(`${req.method()} ${url.pathname}`);

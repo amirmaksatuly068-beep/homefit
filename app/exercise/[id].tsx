@@ -10,13 +10,14 @@ import { VideoLink } from '../../src/domain/coach';
 import { findVideos } from '../../src/lib/ai';
 import { getExercise } from '../../src/domain/exercises';
 import { personalRecords } from '../../src/domain/stats';
-import { CATEGORY_LABEL, EQUIPMENT_LABEL, HEALTH_LABEL, LEVEL_LABEL, MUSCLE_LABEL } from '../../src/i18n/ru';
+import { CATEGORY_LABEL, EQUIPMENT_LABEL, HEALTH_LABEL, LEVEL_LABEL, MUSCLE_LABEL, useT } from '../../src/i18n';
 import { useAppStore } from '../../src/store/useAppStore';
 import { colors } from '../../src/theme';
 
 export default function ExerciseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const ex = getExercise(id);
+  const { t, lang } = useT();
+  const ex = getExercise(id, lang);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
   const [videos, setVideos] = useState<VideoLink[] | null>(null);
@@ -34,6 +35,8 @@ export default function ExerciseDetail() {
   return (
     <Screen edges={['bottom']}>
       <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
         style={{
           height: 160,
           borderRadius: 20,
@@ -52,14 +55,13 @@ export default function ExerciseDetail() {
         <Badge text={LEVEL_LABEL[ex.level]} color={colors.primary} />
       </Row>
       <P muted style={{ marginTop: 10 }}>
-        Мышцы: {ex.muscles.map((m) => MUSCLE_LABEL[m]).join(', ')}
+        {t('ex.muscles', { list: ex.muscles.map((m) => MUSCLE_LABEL[m]).join(', ') })}
       </P>
 
       {conflicts.length ? (
         <Card style={{ marginTop: 14, borderColor: colors.danger }}>
           <Text style={{ color: colors.danger, fontWeight: '700' }}>
-            Осторожно: нагружает зоны с ограничениями ({conflicts.map((c) => HEALTH_LABEL[c]).join(', ')}). Поэтому в твой план оно не
-            попадает.
+            {t('ex.conflict', { list: conflicts.map((c) => HEALTH_LABEL[c]).join(', ') })}
           </Text>
         </Card>
       ) : null}
@@ -69,7 +71,8 @@ export default function ExerciseDetail() {
           <Row>
             <Ionicons name="trophy" size={20} color={colors.warning} />
             <P>
-              Твой рекорд: <Text style={{ fontWeight: '800', color: colors.warning }}>{record.text}</Text>
+              {t('ex.record')}
+              <Text style={{ fontWeight: '800', color: colors.warning }}>{record.text}</Text>
             </P>
           </Row>
         </Card>
@@ -81,9 +84,9 @@ export default function ExerciseDetail() {
         <Card style={{ marginTop: 16, borderColor: colors.primary }}>
           <Row style={{ marginBottom: 4 }}>
             <Ionicons name="sparkles" size={18} color={colors.primary} />
-            <Text style={{ color: colors.primary, fontWeight: '700', flex: 1 }}>Твой вариант</Text>
-            <Pressable onPress={() => setTechniqueNote(ex.id, null)} hitSlop={8}>
-              <Text style={{ color: colors.muted, fontSize: 13 }}>Убрать</Text>
+            <Text style={{ color: colors.primary, fontWeight: '700', flex: 1 }}>{t('ex.myVariant')}</Text>
+            <Pressable onPress={() => setTechniqueNote(ex.id, null)} hitSlop={8} accessibilityRole="button">
+              <Text style={{ color: colors.muted, fontSize: 13 }}>{t('ex.removeVariant')}</Text>
             </Pressable>
           </Row>
           <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{myVariant.variantName}</Text>
@@ -95,14 +98,14 @@ export default function ExerciseDetail() {
         </Card>
       ) : null}
 
-      <Button title="Подстроить под меня" icon="options-outline" style={{ marginTop: 16 }} onPress={() => setSheet(true)} />
+      <Button title={t('ex.adapt')} icon="options-outline" style={{ marginTop: 16 }} onPress={() => setSheet(true)} />
       <P muted style={{ fontSize: 12, marginTop: 6 }}>
-        Тяжело, больно или нет инвентаря? Тренер подберёт облегчённый вариант: на диване, с меньшей амплитудой, легче вес.
+        {t('ex.adaptHint')}
       </P>
       {sheet ? <TechniqueSheet exerciseId={ex.id} visible onClose={() => setSheet(false)} /> : null}
 
       <Button
-        title={videos ? 'Видео с техникой' : 'Показать видео с техникой'}
+        title={videos ? t('ex.videos') : t('ex.showVideos')}
         icon="logo-youtube"
         variant="secondary"
         loading={loadingVideos}
@@ -115,7 +118,7 @@ export default function ExerciseDetail() {
       />
       {videos ? <VideoList videos={videos} /> : null}
 
-      <Label style={{ marginTop: 20 }}>Техника</Label>
+      <Label style={{ marginTop: 20 }}>{t('ex.technique')}</Label>
       {ex.steps.map((s, i) => (
         <Row key={i} gap={12} style={{ alignItems: 'flex-start', marginBottom: 10 }}>
           <View
@@ -136,10 +139,10 @@ export default function ExerciseDetail() {
 
       {ex.tips?.length ? (
         <>
-          <Label style={{ marginTop: 12 }}>Советы</Label>
-          {ex.tips.map((t, i) => (
+          <Label style={{ marginTop: 12 }}>{t('ex.tips')}</Label>
+          {ex.tips.map((tip, i) => (
             <P key={i} style={{ marginBottom: 6 }}>
-              • {t}
+              • {tip}
             </P>
           ))}
         </>
@@ -147,12 +150,12 @@ export default function ExerciseDetail() {
 
       {easier || harder ? (
         <>
-          <Label style={{ marginTop: 16 }}>Прогрессия</Label>
+          <Label style={{ marginTop: 16 }}>{t('ex.progression')}</Label>
           {easier ? (
             <Card style={{ marginBottom: 8 }} onPress={() => router.push(`/exercise/${easier.id}`)}>
               <Row>
                 <Ionicons name="arrow-down-circle" size={22} color={colors.success} />
-                <P style={{ flex: 1 }}>Легче: {easier.name}</P>
+                <P style={{ flex: 1 }}>{t('ex.easier', { name: easier.name })}</P>
               </Row>
             </Card>
           ) : null}
@@ -160,7 +163,7 @@ export default function ExerciseDetail() {
             <Card onPress={() => router.push(`/exercise/${harder.id}`)}>
               <Row>
                 <Ionicons name="arrow-up-circle" size={22} color={colors.accent} />
-                <P style={{ flex: 1 }}>Сложнее: {harder.name}</P>
+                <P style={{ flex: 1 }}>{t('ex.harder', { name: harder.name })}</P>
               </Row>
             </Card>
           ) : null}

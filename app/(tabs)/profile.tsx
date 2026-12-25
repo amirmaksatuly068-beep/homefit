@@ -5,42 +5,63 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { confirmAction, notify } from '../../src/lib/dialog';
 import { buildExport, deleteCloudAccount, exportFileName, fetchCloudData, saveJson } from '../../src/lib/privacy';
-import { Badge, Button, Card, H1, Label, P, Row, Screen, Section } from '../../src/components/ui';
-import { MEDICAL_DISCLAIMER } from '../../src/domain/safety';
-import { GOAL_LABEL, HEALTH_LABEL, LEVEL_LABEL } from '../../src/i18n/ru';
+import { Badge, Button, Card, Chip, H1, Label, P, Row, Screen, Section } from '../../src/components/ui';
+import { medicalDisclaimer } from '../../src/domain/safety';
+import { GOAL_LABEL, HEALTH_LABEL, Lang, LANGS, LEVEL_LABEL, plural, t as tNow, useT } from '../../src/i18n';
+import { generatePlan } from '../../src/lib/ai';
 import { cloudEnabled } from '../../src/lib/supabase';
-import { plural } from '../../src/lib/utils';
 import { useAppStore } from '../../src/store/useAppStore';
 import { colors } from '../../src/theme';
 
 export default function ProfileScreen() {
   const profile = useAppStore((s) => s.profile);
   const resetAll = useAppStore((s) => s.resetAll);
-  const [busy, setBusy] = useState<'export' | 'delete' | null>(null);
+  const setLanguage = useAppStore((s) => s.setLanguage);
+  const setPlan = useAppStore((s) => s.setPlan);
+  const { t, lang } = useT();
+  const [busy, setBusy] = useState<'export' | 'delete' | 'plan' | null>(null);
   if (!profile) return null;
+
+  /** Сменить язык и предложить перестроить план, чтобы тексты тренировок тоже стали на новом языке. */
+  const changeLang = (l: Lang) => {
+    if (l === lang) return;
+    setLanguage(l);
+    // tNow — уже на новом языке (t из хука ещё на старом до перерисовки)
+    confirmAction(
+      tNow('lang.rebuildTitle'),
+      tNow('lang.rebuildText'),
+      tNow('lang.rebuild'),
+      async () => {
+        setBusy('plan');
+        const { logs } = useAppStore.getState();
+        const res = await generatePlan(profile, logs);
+        setPlan(res.plan, res.note);
+        setBusy(null);
+      },
+      false,
+    );
+  };
 
   const exportData = async () => {
     setBusy('export');
     const cloud = cloudEnabled ? await fetchCloudData() : null;
     await saveJson(exportFileName(), buildExport(useAppStore.getState() as unknown as Record<string, unknown>, cloud)).catch(() =>
-      notify('Не получилось', 'Не удалось сохранить файл. Попробуй ещё раз.'),
+      notify(t('profile.exportFailTitle'), t('profile.exportFailText')),
     );
     setBusy(null);
   };
 
   const deleteEverything = () =>
     confirmAction(
-      'Удалить аккаунт и все данные?',
-      cloudEnabled
-        ? 'Анкета, тренировки, переписка с тренером и журнал ИИ будут удалены с этого устройства и с сервера. Отменить нельзя. Совет: сначала скачай свои данные.'
-        : 'Анкета, план и история будут удалены с этого устройства. Отменить нельзя.',
-      'Удалить навсегда',
+      t('profile.deleteTitle'),
+      cloudEnabled ? t('profile.deleteCloud') : t('profile.deleteLocal'),
+      t('profile.deleteForever'),
       async () => {
         setBusy('delete');
         const r = await deleteCloudAccount();
         setBusy(null);
         if (r === 'failed') {
-          notify('Не удалось удалить', 'Сервер сейчас недоступен. Данные не тронуты — попробуй позже, когда будет интернет.');
+          notify(t('profile.deleteFailTitle'), t('profile.deleteFailText'));
           return;
         }
         resetAll();
@@ -49,10 +70,10 @@ export default function ProfileScreen() {
     );
   const eq = profile.equipment;
   const eqText = [
-    eq.kettlebells.length ? `Гири: ${[...eq.kettlebells].sort((a, b) => a - b).join(', ')} кг` : null,
-    eq.dumbbells.length ? `Гантели: ${[...eq.dumbbells].sort((a, b) => a - b).join(', ')} кг` : null,
-    eq.pullupBar ? 'Турник' : null,
-    eq.dipBars ? 'Брусья' : null,
+    eq.kettlebells.length ? t('profile.kettlebells', { list: [...eq.kettlebells].sort((a, b) => a - b).join(', ') }) : null,
+    eq.dumbbells.length ? t('profile.dumbbells', { list: [...eq.dumbbells].sort((a, b) => a - b).join(', ') }) : null,
+    eq.pullupBar ? t('profile.bar') : null,
+    eq.dipBars ? t('profile.dips') : null,
   ].filter(Boolean);
 
   return (
@@ -63,20 +84,23 @@ export default function ProfileScreen() {
       </Row>
 
       <Card style={{ marginTop: 16 }}>
-        <Label>Цели</Label>
+        <Label>{t('profile.goals')}</Label>
         <P>{profile.goals.map((g) => GOAL_LABEL[g]).join(', ')}</P>
-        <Label style={{ marginTop: 12 }}>Расписание</Label>
+        <Label style={{ marginTop: 12 }}>{t('profile.schedule')}</Label>
         <P>
-          {profile.daysPerWeek} {plural(profile.daysPerWeek, 'тренировка', 'тренировки', 'тренировок')} в неделю по{' '}
-          {profile.minutesPerSession} мин
+          {t('profile.scheduleText', {
+            n: profile.daysPerWeek,
+            unit: plural(profile.daysPerWeek, t('unit.workouts')),
+            min: profile.minutesPerSession,
+          })}
         </P>
-        <Label style={{ marginTop: 12 }}>Инвентарь</Label>
-        <P>{eqText.length ? eqText.join(' · ') : 'Только свой вес'}</P>
-        <Label style={{ marginTop: 12 }}>Ограничения по здоровью</Label>
-        <P>{profile.healthAreas.length ? profile.healthAreas.map((h) => HEALTH_LABEL[h]).join(', ') : 'Нет'}</P>
+        <Label style={{ marginTop: 12 }}>{t('profile.equipment')}</Label>
+        <P>{eqText.length ? eqText.join(' · ') : t('profile.bodyweightOnly')}</P>
+        <Label style={{ marginTop: 12 }}>{t('profile.health')}</Label>
+        <P>{profile.healthAreas.length ? profile.healthAreas.map((h) => HEALTH_LABEL[h]).join(', ') : t('profile.none')}</P>
         {profile.healthNotes ? <P muted>{profile.healthNotes}</P> : null}
         <Button
-          title="Изменить анкету"
+          title={t('profile.edit')}
           variant="secondary"
           icon="create-outline"
           style={{ marginTop: 16 }}
@@ -84,22 +108,33 @@ export default function ProfileScreen() {
         />
       </Card>
 
-      <Section title="ИИ-тренер и облако">
+      <Section title={t('lang.title')}>
+        <Row gap={8}>
+          {LANGS.map((l) => (
+            <Chip key={l} label={t(`lang.${l}`)} selected={lang === l} onPress={() => changeLang(l)} />
+          ))}
+        </Row>
+        {busy === 'plan' ? (
+          <P muted style={{ marginTop: 8, fontSize: 13 }}>
+            {t('today.refreshing')}
+          </P>
+        ) : null}
+      </Section>
+
+      <Section title={t('profile.aiCloud')}>
         <Card>
           <Row>
             <Ionicons name={cloudEnabled ? 'cloud-done' : 'cloud-offline'} size={22} color={cloudEnabled ? colors.success : colors.muted} />
             <Text style={{ color: colors.text, fontWeight: '700', flex: 1 }}>
-              {cloudEnabled ? 'Подключено: ИИ-тренер активен' : 'Офлайн-режим'}
+              {cloudEnabled ? t('profile.connected') : t('profile.offline')}
             </Text>
           </Row>
           <P muted style={{ marginTop: 6 }}>
-            {cloudEnabled
-              ? 'План, адаптацию, чат и разбор тренировок делает ИИ (Gemini). Данные синхронизируются с облаком.'
-              : 'Все данные хранятся на телефоне, план строит встроенный алгоритм. Чтобы включить ИИ-тренера, запусти на компьютере «Пульт HomeFit» и пройди шаги подключения.'}
+            {cloudEnabled ? t('profile.connectedText') : t('profile.offlineText')}
           </P>
           {cloudEnabled ? (
             <Button
-              title="Аккаунт и синхронизация"
+              title={t('profile.account')}
               variant="ghost"
               icon="person-circle-outline"
               style={{ marginTop: 12 }}
@@ -109,15 +144,11 @@ export default function ProfileScreen() {
         </Card>
       </Section>
 
-      <Section title="Мои данные">
+      <Section title={t('profile.myData')}>
         <Card>
-          <P muted>
-            {cloudEnabled
-              ? 'Данные хранятся на этом устройстве и на сервере HomeFit (Supabase). Видишь их только ты. Тренеру ИИ (Google Gemini) отправляются анкета без имени, история и сообщения чата.'
-              : 'Все данные хранятся только на этом устройстве.'}
-          </P>
+          <P muted>{cloudEnabled ? t('profile.dataCloud') : t('profile.dataLocal')}</P>
           <Button
-            title="Скачать мои данные (JSON)"
+            title={t('profile.export')}
             variant="secondary"
             icon="download-outline"
             style={{ marginTop: 12 }}
@@ -126,7 +157,7 @@ export default function ProfileScreen() {
             onPress={exportData}
           />
           <Button
-            title="Удалить аккаунт и все данные"
+            title={t('profile.deleteAll')}
             variant="ghost"
             icon="trash-outline"
             style={{ marginTop: 8 }}
@@ -137,13 +168,13 @@ export default function ProfileScreen() {
         </Card>
       </Section>
 
-      <Section title="Важно">
-        <P muted>{MEDICAL_DISCLAIMER}</P>
+      <Section title={t('profile.important')}>
+        <P muted>{medicalDisclaimer()}</P>
       </Section>
 
       <View style={{ marginTop: 24 }}>
         <P muted style={{ textAlign: 'center', marginTop: 16, fontSize: 12 }}>
-          HomeFit v{Constants.expoConfig?.version ?? '1.0.0'}
+          {t('profile.version', { v: Constants.expoConfig?.version ?? '1.0.0' })}
         </P>
       </View>
     </Screen>

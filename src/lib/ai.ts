@@ -18,6 +18,8 @@ import {
   withFallback,
 } from '../domain/coach';
 import { getExercise } from '../domain/exercises';
+import { t } from '../i18n/core';
+import { getLang } from '../i18n/lang';
 import { abilityOk, adaptWorkoutRules, estimateMinutes, fitToTime, generateWeekRules, lastWeightsMap } from '../domain/planner';
 import { allowedExercises, checkRedFlags, sanitizeWorkout } from '../domain/safety';
 import { CheckIn, PlannedWorkout, Profile, WorkoutLog } from '../domain/types';
@@ -41,7 +43,7 @@ function catalogFor(profile: Profile, blocked: CheckIn['painAreas'] = []) {
     .filter((e) => abilityOk(e, profile))
     .map((e) => ({
       id: e.id,
-      name: e.name,
+      name: getExercise(e.id)?.name ?? e.name,
       equipment: e.equipment,
       category: e.category,
       muscles: e.muscles,
@@ -86,7 +88,7 @@ async function callCoach<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('offline');
   const uid = await ensureSession();
   if (!uid) throw new Error('no-session');
-  const { data, error } = await withTimeout(supabase.functions.invoke('ai-coach', { body }), AI_TIMEOUT_MS);
+  const { data, error } = await withTimeout(supabase.functions.invoke('ai-coach', { body: { ...body, lang: getLang() } }), AI_TIMEOUT_MS);
   if (error) {
     // Ответ сервера с ошибкой: достаём код, чтобы отличить «лимит исчерпан» от «нет связи»
     const ctx = (error as { context?: Response }).context;
@@ -244,7 +246,7 @@ export async function sendChat(
     });
     const proposal = buildProposal(res.changes, res.changeSummary, plan, profile, logs, todayStr(), uid(), { painAreas: todayPainAreas() });
     return {
-      text: (res.reply ?? '').trim() || 'Не смог сформулировать ответ, попробуй спросить иначе.',
+      text: (res.reply ?? '').trim() || t('ai.emptyReply'),
       videos: collectVideos(res, focusExerciseId),
       proposal,
       source: 'ai',
@@ -253,10 +255,8 @@ export async function sendChat(
     console.warn('AI chat failed', e);
     const msg = String((e as Error)?.message ?? e);
     const fb = offline();
-    const why = msg.includes('rate_limited')
-      ? 'Лимит вопросов к тренеру на сегодня исчерпан, попробуй завтра.'
-      : 'Не удалось связаться с ИИ-тренером (нет интернета или сервер недоступен).';
-    return { ...fb, text: fb.videos ? `${why}\n\nВот что есть в справочнике:\n\n${fb.text}` : why };
+    const why = msg.includes('rate_limited') ? t('ai.limit') : t('ai.noConnection');
+    return { ...fb, text: fb.videos ? `${why}\n\n${t('ai.fromReference')}\n\n${fb.text}` : why };
   }
 }
 
@@ -343,13 +343,9 @@ export async function adaptTechnique(
     });
     const allowed = new Set(catalog.map((c) => c.id));
     const variant = res.technique ? sanitizeTechnique(res.technique, exerciseId, profile, logs, allowed, res.videos) : null;
-    return variant ? { variant } : offline('Тренер не смог подобрать вариант, вот вариант из справочника.');
+    return variant ? { variant } : offline(t('ai.techFailed'));
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    return offline(
-      msg.includes('rate_limited')
-        ? 'Лимит вопросов к тренеру на сегодня исчерпан. Вот вариант из справочника.'
-        : 'Не удалось связаться с ИИ-тренером. Вот вариант из справочника.',
-    );
+    return offline(msg.includes('rate_limited') ? t('ai.techLimit') : t('ai.techNoConnection'));
   }
 }

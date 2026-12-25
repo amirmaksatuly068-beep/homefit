@@ -6,6 +6,7 @@
 import { adaptTechnique, findVideos, generatePlan, reviewWorkout, sendChat } from '../ai';
 import { PlannedWorkout, Profile, WorkoutLog } from '../../domain/types';
 import { addDays, todayStr } from '../utils';
+import { setLang } from '../../i18n/lang';
 
 const mockInvoke = jest.fn();
 
@@ -173,7 +174,33 @@ describe('videos', () => {
     const v = await findVideos('kb_swing');
     expect(v).toHaveLength(1);
     expect(v[0].isSearch).toBe(true);
-    expect(mockInvoke).toHaveBeenCalledWith('ai-coach', { body: { action: 'videos', exerciseId: 'kb_swing' } });
+    // Язык интерфейса уходит на сервер, чтобы ИИ отвечал на нём
+    expect(mockInvoke).toHaveBeenCalledWith('ai-coach', { body: { action: 'videos', exerciseId: 'kb_swing', lang: 'ru' } });
+  });
+});
+
+describe('English interface', () => {
+  afterEach(() => setLang('ru'));
+
+  it('asks the AI to answer in English and sends English exercise names', async () => {
+    setLang('en');
+    mockInvoke.mockResolvedValue({ data: { reply: 'Keep your back straight.' }, error: null });
+    const r = await sendChat([], 'How do I swing?', profile, [], plan);
+    expect(r.text).toBe('Keep your back straight.');
+    const body = mockInvoke.mock.calls[0][1].body;
+    expect(body.lang).toBe('en');
+    expect(body.catalog.find((c: { id: string }) => c.id === 'kb_swing').name).toBe('Two-hand kettlebell swing');
+  });
+
+  it('shows English fallback notices', async () => {
+    setLang('en');
+    mockInvoke.mockResolvedValue(serverError(429));
+    const r = await sendChat([], 'hi', profile, [], plan);
+    expect(r.text).toContain('used up');
+    const t = await adaptTechnique('kb_swing', ['heavy'], '', profile, []);
+    expect(t.notice).toContain('guide');
+    expect(t.variant!.variantName).toMatch(/[a-z]/i);
+    expect(t.variant!.variantName).not.toMatch(/[а-яё]/i);
   });
 });
 

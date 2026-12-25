@@ -4,6 +4,7 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { describeChange, PlanProposal, VideoLink } from '../domain/coach';
 import { formatDay } from '../lib/utils';
 import { useAppStore } from '../store/useAppStore';
+import { t as tr, useT } from '../i18n';
 import { colors, radius } from '../theme';
 import { Button, Card, P, Row, tap } from './ui';
 
@@ -14,6 +15,8 @@ export function VideoList({ videos }: { videos: VideoLink[] }) {
       {videos.map((v, i) => (
         <Pressable
           key={`${v.url}-${i}`}
+          accessibilityRole="link"
+          accessibilityLabel={v.isSearch ? v.title : tr('video.open', { title: v.title })}
           onPress={() => {
             tap();
             Linking.openURL(v.url).catch(() => {});
@@ -49,12 +52,13 @@ export function ProposalCard({ proposal, compact }: { proposal: PlanProposal; co
   const applyProposal = useAppStore((s) => s.applyProposal);
   const dismissProposal = useAppStore((s) => s.dismissProposal);
   const pending = proposal.status === 'pending';
+  const { t } = useT();
 
   return (
     <Card style={{ marginTop: compact ? 10 : 16, borderColor: pending ? colors.primary : colors.border, backgroundColor: colors.cardAlt }}>
       <Row style={{ marginBottom: 6 }}>
         <Ionicons name="swap-vertical" size={18} color={colors.primary} />
-        <Text style={{ color: colors.primary, fontWeight: '700', flex: 1 }}>Тренер предлагает изменить план</Text>
+        <Text style={{ color: colors.primary, fontWeight: '700', flex: 1 }}>{t('proposal.title')}</Text>
       </Row>
       <P>{proposal.summary}</P>
       {proposal.changes.map((c) => (
@@ -76,8 +80,13 @@ export function ProposalCard({ proposal, compact }: { proposal: PlanProposal; co
       ))}
       {pending ? (
         <Row gap={10} style={{ marginTop: 14 }}>
-          <Button title="Применить" icon="checkmark" style={{ flex: 1, height: 46 }} onPress={() => applyProposal(proposal.id)} />
-          <Button title="Не надо" variant="ghost" style={{ flex: 1, height: 46 }} onPress={() => dismissProposal(proposal.id)} />
+          <Button title={t('proposal.apply')} icon="checkmark" style={{ flex: 1, height: 46 }} onPress={() => applyProposal(proposal.id)} />
+          <Button
+            title={t('proposal.dismiss')}
+            variant="ghost"
+            style={{ flex: 1, height: 46 }}
+            onPress={() => dismissProposal(proposal.id)}
+          />
         </Row>
       ) : (
         <Row style={{ marginTop: 10 }}>
@@ -88,10 +97,10 @@ export function ProposalCard({ proposal, compact }: { proposal: PlanProposal; co
           />
           <P muted>
             {proposal.status === 'applied'
-              ? 'Применено к плану'
+              ? t('proposal.applied')
               : proposal.status === 'stale'
-                ? 'Устарело: план уже изменился. Спроси тренера ещё раз.'
-                : 'Отклонено'}
+                ? t('proposal.stale')
+                : t('proposal.dismissed')}
           </P>
         </Row>
       )}

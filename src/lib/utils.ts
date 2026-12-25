@@ -1,3 +1,6 @@
+import { t } from '../i18n/core';
+import { getLang } from '../i18n/lang';
+
 export function todayStr(d: Date = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -20,16 +23,15 @@ export function diffDays(a: string, b: string): number {
   return Math.round((parseDay(a).getTime() - parseDay(b).getTime()) / 86400000);
 }
 
-const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-
 export function formatDay(s: string): string {
   const d = parseDay(s);
-  const t = todayStr();
-  if (s === t) return 'Сегодня';
-  if (s === addDays(t, 1)) return 'Завтра';
-  if (s === addDays(t, -1)) return 'Вчера';
-  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const today = todayStr();
+  if (s === today) return t('common.today');
+  if (s === addDays(today, 1)) return t('common.tomorrow');
+  if (s === addDays(today, -1)) return t('common.yesterday');
+  const wd = t('common.weekdays').split(',')[d.getDay()];
+  const mon = t('common.months').split(',')[d.getMonth()];
+  return getLang() === 'en' ? `${wd}, ${mon} ${d.getDate()}` : `${wd}, ${d.getDate()} ${mon}`;
 }
 
 export function uid(): string {

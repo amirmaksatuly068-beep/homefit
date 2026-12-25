@@ -1,3 +1,5 @@
+import { getLang, Lang } from '../i18n/lang';
+import { EXERCISES_EN, RECOVERY_ROUTINE_EN, WARMUP_GENERAL_EN } from './exercises.en';
 import { Exercise } from './types';
 
 /**
@@ -829,10 +831,35 @@ export const EXERCISES: Exercise[] = [
   },
 ];
 
+/** Каталог на русском (эталон). Для показа используйте getExercise/listExercises — они на языке интерфейса. */
 export const EXERCISE_BY_ID: Record<string, Exercise> = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
 
-export function getExercise(id: string): Exercise | undefined {
-  return EXERCISE_BY_ID[id];
+const EN_CACHE: Record<string, Exercise> = {};
+
+function localize(ex: Exercise, lang: Lang): Exercise {
+  if (lang === 'ru') return ex;
+  const tr = EXERCISES_EN[ex.id];
+  if (!tr) return ex;
+  return (EN_CACHE[ex.id] ??= { ...ex, name: tr.name, description: tr.description, steps: tr.steps, tips: tr.tips ?? ex.tips });
+}
+
+/** Упражнение на языке интерфейса (или указанном). */
+export function getExercise(id: string, lang: Lang = getLang()): Exercise | undefined {
+  const ex = EXERCISE_BY_ID[id];
+  return ex && localize(ex, lang);
+}
+
+/** Весь каталог на языке интерфейса. */
+export function listExercises(lang: Lang = getLang()): Exercise[] {
+  return EXERCISES.map((e) => localize(e, lang));
+}
+
+export function warmupGeneral(lang: Lang = getLang()): string[] {
+  return lang === 'en' ? WARMUP_GENERAL_EN : WARMUP_GENERAL;
+}
+
+export function recoveryRoutine(lang: Lang = getLang()): string[] {
+  return lang === 'en' ? RECOVERY_ROUTINE_EN : RECOVERY_ROUTINE;
 }
 
 /** Упражнения для разминки и восстановительной тренировки. */

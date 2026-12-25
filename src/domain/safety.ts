@@ -1,3 +1,4 @@
+import { t } from '../i18n/core';
 import { EXERCISES, getExercise } from './exercises';
 import { CheckIn, Exercise, HealthArea, Level, PlannedExercise, PlannedWorkout, Profile, UserEquipment } from './types';
 
@@ -18,6 +19,22 @@ const RED_FLAG_WORDS = [
   'перелом',
   'растяжен',
   'вывих',
+  // английские
+  'chest pain',
+  'heart',
+  'blood pressure',
+  'dizz',
+  'faint',
+  'breathless',
+  'short of breath',
+  'numb',
+  'fever',
+  'temperature',
+  'nause',
+  'fractur',
+  'broken',
+  'sprain',
+  'dislocat',
 ];
 
 export function hasEquipment(ex: Exercise, eq: UserEquipment): boolean {
@@ -56,14 +73,13 @@ export function checkRedFlags(checkIn: CheckIn): RedFlagResult {
   if (word) {
     return {
       stop: true,
-      reason:
-        'В заметке упомянуты симптомы, при которых тренироваться небезопасно. Сегодня — только отдых. Если симптомы сохраняются, обратитесь к врачу.',
+      reason: t('safety.symptoms'),
     };
   }
   if (checkIn.painLevel >= 7) {
     return {
       stop: true,
-      reason: 'Сильная боль (7+ из 10). Сегодня — отдых и лёгкая мобильность. Если боль не проходит 2–3 дня, обратитесь к врачу.',
+      reason: t('safety.pain'),
     };
   }
   return { stop: false };
@@ -140,12 +156,12 @@ export function sanitizeWorkout(
 ): PlannedWorkout {
   return {
     ...w,
-    title: (w.title || 'Тренировка').slice(0, 60),
+    title: (w.title || t('plan.workout')).slice(0, 60),
     warmup: (w.warmup || []).slice(0, 8).map((s) => String(s).slice(0, 160)),
     exercises: sanitizeExercises(w.exercises || [], profile, allowedIds, lastWeights),
     explanation: w.explanation?.slice(0, 600),
   };
 }
 
-export const MEDICAL_DISCLAIMER =
-  'HomeFit не заменяет консультацию врача. При хронических заболеваниях, травмах или болях проконсультируйтесь со специалистом перед началом тренировок.';
+/** Предупреждение «не заменяет врача» на языке интерфейса. */
+export const medicalDisclaimer = () => t('safety.disclaimer');

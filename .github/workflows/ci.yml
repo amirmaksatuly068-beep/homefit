@@ -32,6 +32,8 @@ jobs:
         run: npm run typecheck
       - name: Formatting
         run: npm run format:check
+      - name: Server exercise catalog is up to date
+        run: npm run check:exercises
       - name: Unit tests + coverage
         run: npx jest --ci --coverage
       - name: Coverage summary
