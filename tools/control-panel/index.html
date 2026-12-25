@@ -495,6 +495,41 @@
         <div class="out" id="outC8"></div>
       </section>
 
+      <section class="card" id="c9">
+        <div class="head">
+          <div class="num">✉️</div>
+          <h3>Почта для входа (Brevo)</h3>
+        </div>
+        <p class="muted small">
+          Через Brevo уходят письма с кодом для входа в HomeFit. Бесплатно — до 300 писем в день. Brevo получает только адрес почты
+          человека, который входит, и текст письма с кодом.
+        </p>
+        <ol class="muted small">
+          <li>Нажми «Открыть Brevo» и зарегистрируйся (можно через Google). Вопросы о компании — любые ответы, тариф <b>Free</b>.</li>
+          <li>
+            «Открыть отправителей» → <b>Add a sender</b>: имя <b>HomeFit</b>, почта — от неё пользователи будут получать письма (лучше
+            отдельный ящик для проекта). Подтверди её по письму от Brevo.
+          </li>
+          <li>
+            «Открыть SMTP-ключи» → <b>Generate a new SMTP key</b> → скопируй ключ (начинается с <b>xsmtpsib-</b>). На той же странице есть
+            <b>Login</b> (вида …@smtp-brevo.com).
+          </li>
+          <li>Вставь три значения ниже и нажми «Подключить почту». На почту отправителя придёт тестовое письмо с кодом.</li>
+        </ol>
+        <div class="row">
+          <button id="openBrevo">🌐 Открыть Brevo</button>
+          <button id="openBrevoSenders">👤 Открыть отправителей</button>
+          <button id="openBrevoSmtp">🔑 Открыть SMTP-ключи</button>
+        </div>
+        <div class="row"><input id="smtpLogin" placeholder="Login: 8a1b2c001@smtp-brevo.com" autocomplete="off" style="flex: 1" /></div>
+        <div class="row"><input id="smtpKey" type="password" placeholder="SMTP-ключ: xsmtpsib-…" autocomplete="off" style="flex: 1" /></div>
+        <div class="row">
+          <input id="smtpSender" placeholder="Почта отправителя (подтверждённая в Brevo)" autocomplete="off" style="flex: 1" />
+        </div>
+        <div class="row"><button class="primary" id="saveEmail">✉️ Подключить почту</button></div>
+        <div class="out" id="outC9"></div>
+      </section>
+
       <section class="card" id="c7">
         <div class="head">
           <div class="num">🛡</div>
@@ -761,6 +796,25 @@
           return;
         }
         act(e.target, 'saveSentry', { dsn }, 'outC8');
+      };
+      for (const [id, what] of [
+        ['openBrevo', 'brevo'],
+        ['openBrevoSenders', 'brevoSenders'],
+        ['openBrevoSmtp', 'brevoSmtp'],
+      ]) {
+        $(id).onclick = () => api('open', { what }).catch((e) => alert(e.message));
+      }
+      $('saveEmail').onclick = (e) => {
+        const login = $('smtpLogin').value.trim();
+        const key = $('smtpKey').value.trim();
+        const sender = $('smtpSender').value.trim();
+        if (!login || !key || !sender) {
+          alert('Заполни все три поля: Login, SMTP-ключ и почту отправителя.');
+          return;
+        }
+        act(e.target, 'saveEmail', { login, key, sender }, 'outC9');
+        // ключ не держим на странице дольше нужного
+        $('smtpKey').value = '';
       };
       $('rollback').onclick = (e) => {
         if (

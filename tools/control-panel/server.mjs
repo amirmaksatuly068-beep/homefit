@@ -1,10 +1,14 @@
 // «Пульт HomeFit» — локальная страница с кнопками вместо команд в терминале.
 // Запуск: двойной щелчок по «Пульт HomeFit.cmd». Работает только на этом компьютере (127.0.0.1).
 // Выполняет ТОЛЬКО фиксированный список действий; произвольные команды со страницы не принимаются.
+import { Buffer } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
+import tls from 'node:tls';
+import { BREVO, linkSettings, smtpSettings, templateSettings } from '../auth-settings.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -187,6 +191,62 @@ async function fetchRetry(url, opts = {}, { tries = 3, timeoutMs = 60000, retryS
       await sleep(i * 1500);
     }
   }
+}
+
+/**
+ * Logs in to an SMTP server (EHLO → STARTTLS → AUTH LOGIN) and quits: proves the login and key work without sending mail.
+ * The key is sent only to the mail server, over TLS.
+ */
+function smtpLogin({ host, port, login, key }, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    let sock = net.connect(port, host);
+    let buf = '';
+    let waiting = null;
+    const fail = (human, detail) => {
+      sock.destroy();
+      reject(new HumanError(human, detail));
+    };
+    const timer = setTimeout(() => fail('Почтовый сервер Brevo не ответил. Проверь интернет и нажми ещё раз.'), timeoutMs);
+    const onData = (d) => {
+      buf += d.toString('utf8');
+      // a reply is complete when its last line has "NNN " (not "NNN-")
+      const lines = buf.split('\r\n');
+      const done = lines.findIndex((l) => /^\d{3} /.test(l));
+      if (done < 0 || !waiting) return;
+      const reply = lines.slice(0, done + 1).join('\n');
+      buf = lines.slice(done + 1).join('\r\n');
+      const w = waiting;
+      waiting = null;
+      w(Number(reply.slice(reply.lastIndexOf('\n') + 1, reply.lastIndexOf('\n') + 4)), reply);
+    };
+    const expect = (cmd) =>
+      new Promise((res) => {
+        waiting = (code, reply) => res({ code, reply });
+        if (cmd != null) sock.write(cmd + '\r\n');
+        if (buf) onData('');
+      });
+    sock.on('data', onData);
+    sock.on('error', (e) => fail('Не удалось связаться с почтовым сервером Brevo. Проверь интернет.', e.message));
+    (async () => {
+      if ((await expect(null)).code !== 220) return fail('Почтовый сервер ответил странно. Попробуй позже.');
+      if ((await expect('EHLO homefit-panel')).code !== 250) return fail('Почтовый сервер ответил странно. Попробуй позже.');
+      if ((await expect('STARTTLS')).code !== 220) return fail('Почтовый сервер не включил шифрование.');
+      sock.removeListener('data', onData);
+      sock = tls.connect({ socket: sock, servername: host });
+      sock.on('data', onData);
+      sock.on('error', (e) => fail('Ошибка шифрованного соединения с Brevo.', e.message));
+      await new Promise((r) => sock.once('secureConnect', r));
+      if ((await expect('EHLO homefit-panel')).code !== 250) return fail('Почтовый сервер ответил странно. Попробуй позже.');
+      if ((await expect('AUTH LOGIN')).code !== 334) return fail('Почтовый сервер не принимает вход по паролю.');
+      if ((await expect(Buffer.from(login).toString('base64'))).code !== 334) return fail('Brevo не принял логин SMTP.');
+      const auth = await expect(Buffer.from(key).toString('base64'));
+      if (auth.code !== 235)
+        return fail('Brevo не принял логин или SMTP-ключ. Скопируй их ещё раз со страницы SMTP & API → SMTP.', auth.reply.slice(0, 200));
+      clearTimeout(timer);
+      sock.end('QUIT\r\n');
+      resolve(true);
+    })().catch((e) => fail('Ошибка проверки почты.', e?.message));
+  });
 }
 
 async function mgmt(method, url, body, token = loadState().accessToken) {
@@ -408,6 +468,9 @@ const actions = {
       youtubeKeys: 'https://console.cloud.google.com/apis/credentials',
       netlify: 'https://app.netlify.com/drop',
       sentry: 'https://sentry.io/signup/',
+      brevo: 'https://onboarding.brevo.com/account/register',
+      brevoSenders: 'https://app.brevo.com/senders/list',
+      brevoSmtp: 'https://app.brevo.com/settings/keys/smtp',
     };
     if (!urls[what]) throw new HumanError('Неизвестная ссылка');
     openExternal(urls[what]);
@@ -715,6 +778,56 @@ const actions = {
       await run(`gh workflow run deploy-site.yml --repo ${repo}`, log);
       saveState({ sentryOn: true });
       return 'Sentry подключён ✅ Тестовое событие уже видно в Sentry (Issues). Сайт обновится через 2–3 минуты.';
+    });
+  },
+
+  /**
+   * Почта для входа: Brevo SMTP. Проверяет логин и ключ прямо на почтовом сервере, передаёт их в Supabase Auth
+   * (ключ хранится только там — не в .env, не в local-state, не в журнале), включает письмо с кодом
+   * и отправляет тестовое письмо для входа на адрес отправителя.
+   */
+  async saveEmail({ login, key, sender }) {
+    login = String(login ?? '').trim();
+    key = cleanKey(key);
+    sender = String(sender ?? '')
+      .trim()
+      .toLowerCase();
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email.test(login)) throw new HumanError('Логин SMTP — это адрес вида 8a1b2c001@smtp-brevo.com (Brevo → SMTP & API → SMTP).');
+    if (!/^xsmtpsib-[A-Za-z0-9-]{20,}$/.test(key))
+      throw new HumanError(
+        'Это не похоже на SMTP-ключ Brevo. Он начинается с «xsmtpsib-». Нажми «Generate a new SMTP key» и скопируй его целиком.',
+      );
+    if (!email.test(sender)) throw new HumanError('Впиши почту отправителя — тот ящик, который ты подтвердил в Brevo (Senders).');
+    const ref = requireProject();
+    return startJob('Подключение почты для входа', async (log) => {
+      log('1/4 Проверяю логин и ключ на почтовом сервере Brevo…');
+      await smtpLogin({ ...BREVO, login, key });
+      log('   принято ✓');
+      log('2/4 Передаю почтовый сервер в Supabase (ключ хранится только там)…');
+      await mgmt('PATCH', `/projects/${ref}/config/auth`, { ...linkSettings(), ...smtpSettings({ login, key, sender }) });
+      log('3/4 Включаю письмо с кодом на двух языках…');
+      await mgmt('PATCH', `/projects/${ref}/config/auth`, templateSettings());
+      const cfg = await mgmt('GET', `/projects/${ref}/config/auth`);
+      if (cfg?.smtp_host !== BREVO.host) throw new HumanError('Supabase не сохранил почтовый сервер. Покажи журнал Claude.');
+      log(`4/4 Отправляю тестовое письмо для входа на ${sender}…`);
+      const env = readEnv();
+      const r = await fetchRetry(`${env.EXPO_PUBLIC_SUPABASE_URL}/auth/v1/otp`, {
+        method: 'POST',
+        headers: { apikey: env.EXPO_PUBLIC_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: sender, create_user: true }),
+      });
+      const text = await r.text();
+      if (!r.ok) {
+        throw new HumanError(
+          /sending|smtp|sender/i.test(text)
+            ? `Почтовый сервер подключён, но письмо не ушло. Чаще всего отправитель ${sender} ещё не подтверждён в Brevo (Senders, Domains & Dedicated IPs → Senders). Подтверди его и нажми кнопку ещё раз.`
+            : `Почтовый сервер подключён, но тестовое письмо не ушло (${r.status}). Попробуй ещё раз через минуту.`,
+          text.slice(0, 300),
+        );
+      }
+      saveState({ emailOn: true });
+      return `Почта для входа подключена ✅ На ${sender} пришло письмо с кодом (проверь и «Спам»). Теперь вход по почте работает для всех.`;
     });
   },
 

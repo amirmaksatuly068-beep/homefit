@@ -1,34 +1,18 @@
 // Supabase Auth settings for email sign-in (site address, allowed return links, email with link + code).
 // Usage: node tools/auth-config.mjs   (token from the panel's local state or SUPABASE_ACCESS_TOKEN; never printed)
+// The email sender itself (Brevo SMTP) is connected in the panel: card «Почта для входа».
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { linkSettings, ROOT, SITE, templateSettings } from './auth-settings.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const stateFile = path.join(root, 'tools', 'control-panel', 'local-state.json');
+const stateFile = path.join(ROOT, 'tools', 'control-panel', 'local-state.json');
 const token =
   process.env.SUPABASE_ACCESS_TOKEN ?? (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')).accessToken : null);
 const ref = process.env.SUPABASE_PROJECT_REF ?? 'sxxqktkaeuyyrozwgoob';
-const site = process.env.SITE_URL ?? 'https://homefit-ai-coach.netlify.app';
 if (!token) {
   console.error('No Supabase access token (paste it in the panel first).');
   process.exit(1);
 }
-
-const host = new URL(site).host;
-const template = fs.readFileSync(path.join(root, 'supabase', 'auth', 'email-template.html'), 'utf8');
-const settings = {
-  site_url: site,
-  // production, Netlify previews of pull requests (pr-12--site.netlify.app), local development and e2e
-  uri_allow_list: [`${site}/**`, `https://*--${host}/**`, 'http://localhost:8081/**', 'http://127.0.0.1:4173/**'].join(','),
-  mailer_otp_length: 6,
-  mailer_subjects_magic_link: 'HomeFit: код для входа / sign-in code',
-  mailer_subjects_confirmation: 'HomeFit: код для входа / sign-in code',
-  mailer_subjects_email_change: 'HomeFit: подтверди почту / confirm your email',
-  mailer_templates_magic_link_content: template,
-  mailer_templates_confirmation_content: template,
-  mailer_templates_email_change_content: template,
-};
 
 const url = `https://api.supabase.com/v1/projects/${ref}/config/auth`;
 const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
@@ -37,12 +21,7 @@ for (let i = 1; i <= 4; i++) {
   try {
     const current = await fetch(url, { headers }).then((r) => r.json());
     // Supabase allows custom email templates only with a custom email sender (SMTP): until then keep the default email
-    // (it contains the link, which works on the website; the code appears once the template below is applied).
-    const patch = current.smtp_host
-      ? settings
-      : Object.fromEntries(
-          Object.entries(settings).filter(([k]) => !k.startsWith('mailer_templates_') && !k.startsWith('mailer_subjects_')),
-        );
+    const patch = { ...linkSettings(process.env.SITE_URL ?? SITE), ...(current.smtp_host ? templateSettings() : {}) };
     const r = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify(patch) });
     const body = await r.json().catch(() => ({}));
     if (r.status >= 400 && r.status < 500) {
