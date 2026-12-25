@@ -1,0 +1,298 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { confirmAction } from '../../src/lib/dialog';
+import { ExerciseList } from '../../src/components/ExerciseList';
+import { ProposalCard } from '../../src/components/coach';
+import { Badge, Button, Card, Chip, H1, H2, P, Row, Screen, Section } from '../../src/components/ui';
+import { PlannedWorkout } from '../../src/domain/types';
+import { generatePlan } from '../../src/lib/ai';
+import { cloudEnabled } from '../../src/lib/supabase';
+import { addDays, formatDay, todayStr } from '../../src/lib/utils';
+import { estimateMinutes } from '../../src/domain/planner';
+import { useAppStore } from '../../src/store/useAppStore';
+import { colors } from '../../src/theme';
+import { weekStreak } from '../../src/domain/stats';
+
+export default function Today() {
+  const profile = useAppStore((s) => s.profile);
+  const plan = useAppStore((s) => s.plan);
+  const logs = useAppStore((s) => s.logs);
+  const session = useAppStore((s) => s.session);
+  const coachNote = useAppStore((s) => s.coachNote);
+  const setPlan = useAppStore((s) => s.setPlan);
+  const skipWorkout = useAppStore((s) => s.skipWorkout);
+  const pendingProposal = useAppStore((s) => s.proposals.find((p) => p.status === 'pending'));
+  const templates = useAppStore((s) => s.templates);
+  const startTemplateToday = useAppStore((s) => s.startTemplateToday);
+  const scheduleTemplate = useAppStore((s) => s.scheduleTemplate);
+  const deleteTemplate = useAppStore((s) => s.deleteTemplate);
+  const [scheduling, setScheduling] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const today = todayStr();
+  const upcoming = useMemo(() => plan.filter((w) => w.date >= today).sort((a, b) => a.date.localeCompare(b.date)), [plan, today]);
+  const current: PlannedWorkout | undefined =
+    upcoming.find((w) => w.date === today && w.status === 'planned') ?? upcoming.find((w) => w.status === 'planned');
+  const doneToday = plan.some((w) => w.date === today && w.status === 'done');
+
+  const regenerate = async () => {
+    if (!profile) return;
+    setLoading(true);
+    const res = await generatePlan(profile, logs);
+    setPlan(res.plan, res.note);
+    setLoading(false);
+  };
+
+  // Если запланированных тренировок больше нет — новая неделя.
+  // Состояние меняем только в колбэке запроса; ref защищает от двойного запуска.
+  const autoBusy = useRef(false);
+  const needNewWeek = !!profile && !upcoming.some((w) => w.status === 'planned') && !doneToday;
+  useEffect(() => {
+    if (!needNewWeek || !profile || autoBusy.current) return;
+    autoBusy.current = true;
+    generatePlan(profile, logs)
+      .then((res) => setPlan(res.plan, res.note))
+      .finally(() => {
+        autoBusy.current = false;
+      });
+  }, [needNewWeek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!profile) return null;
+  const streak = weekStreak(logs);
+  const nextDays = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+
+  /** Ставит свою тренировку на день; если там тренировка тренера — спрашиваем. */
+  const schedule = (templateId: string, date: string) => {
+    const busy = plan.find((w) => w.date === date && w.status === 'planned');
+    const doIt = () => {
+      scheduleTemplate(templateId, date);
+      setScheduling(null);
+    };
+    if (busy)
+      confirmAction(
+        'Заменить тренировку?',
+        `На ${formatDay(date)} уже стоит «${busy.title}». Поставить вместо неё твою?`,
+        'Заменить',
+        doIt,
+        false,
+      );
+    else doIt();
+  };
+  const sessionWorkout = session ? plan.find((w) => w.id === session.workoutId) : undefined;
+
+  return (
+    <Screen>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <View style={{ flex: 1 }}>
+          <P muted>{formatDay(today)}</P>
+          <H1>Привет, {profile.name}!</H1>
+        </View>
+        <View style={{ alignItems: 'center' }}>
+          <Ionicons name="flame" size={28} color={streak ? colors.accent : colors.muted} />
+          <Text style={{ color: colors.text, fontWeight: '800' }}>{streak} нед.</Text>
+        </View>
+      </Row>
+
+      {sessionWorkout ? (
+        <Card style={{ marginTop: 20, borderColor: colors.primary }} onPress={() => router.push(`/workout?id=${sessionWorkout.id}`)}>
+          <Row>
+            <Ionicons name="play-circle" size={28} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>Тренировка в процессе</Text>
+              <P muted>{sessionWorkout.title} — нажми, чтобы продолжить</P>
+            </View>
+          </Row>
+        </Card>
+      ) : null}
+
+      {coachNote ? (
+        <Card style={{ marginTop: 16, backgroundColor: colors.cardAlt }}>
+          <Row style={{ marginBottom: 6 }}>
+            <Ionicons name="sparkles" size={18} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontWeight: '700' }}>ИИ-тренер</Text>
+          </Row>
+          <P>{coachNote}</P>
+        </Card>
+      ) : null}
+
+      {pendingProposal ? <ProposalCard proposal={pendingProposal} /> : null}
+
+      <Card style={{ marginTop: 16 }} onPress={() => router.push('/coach')}>
+        <Row>
+          <Ionicons name="chatbubbles" size={24} color={colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>Спросить тренера</Text>
+            <P muted style={{ fontSize: 13 }}>
+              Техника с видео, нагрузка, восстановление, питание
+            </P>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+        </Row>
+      </Card>
+
+      {doneToday && (!current || current.date !== today) ? (
+        <Card style={{ marginTop: 20, alignItems: 'center', paddingVertical: 28 }}>
+          <Ionicons name="trophy" size={44} color={colors.warning} />
+          <H2 style={{ marginTop: 10 }}>Сегодня ты уже потренировался!</H2>
+          <P muted style={{ textAlign: 'center', marginTop: 6 }}>
+            Отдых — тоже часть прогресса. Мышцы растут во время восстановления.
+          </P>
+        </Card>
+      ) : null}
+
+      {current ? (
+        <Card style={{ marginTop: 20 }}>
+          <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+            <Badge text={formatDay(current.date)} color={current.date === today ? colors.primary : colors.info} />
+            <Row gap={6}>
+              {current.adapted ? <Badge text="адаптирована" color={colors.accent} /> : null}
+              <Badge
+                text={current.source === 'custom' ? 'моя' : current.source === 'ai' ? 'ИИ' : 'алгоритм'}
+                color={current.source === 'custom' ? colors.info : colors.muted}
+              />
+            </Row>
+          </Row>
+          <H2 style={{ marginTop: 8 }}>{current.title}</H2>
+          <Row gap={14} style={{ marginTop: 6, marginBottom: 8 }}>
+            <Row gap={4}>
+              <Ionicons name="time-outline" size={16} color={colors.muted} />
+              <P muted>~{current.estMinutes} мин</P>
+            </Row>
+            <Row gap={4}>
+              <Ionicons name="list-outline" size={16} color={colors.muted} />
+              <P muted>{current.exercises.length} упражнений</P>
+            </Row>
+          </Row>
+          {current.explanation ? (
+            <P muted style={{ marginBottom: 6 }}>
+              {current.explanation}
+            </P>
+          ) : null}
+          <ExerciseList items={current.exercises} />
+          {current.date === today ? (
+            <>
+              <Button
+                title="Начать тренировку"
+                icon="play"
+                style={{ marginTop: 14 }}
+                onPress={() => router.push(`/checkin?id=${current.id}`)}
+              />
+              <Pressable
+                onPress={() =>
+                  confirmAction('Пропустить тренировку?', 'Она будет отмечена как пропущенная.', 'Пропустить', () =>
+                    skipWorkout(current.id),
+                  )
+                }
+                style={{ alignItems: 'center', paddingTop: 14 }}
+              >
+                <Text style={{ color: colors.muted }}>Пропустить сегодня</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Button
+              title="Потренироваться сегодня"
+              variant="secondary"
+              icon="play"
+              style={{ marginTop: 14 }}
+              onPress={() => router.push(`/checkin?id=${current.id}`)}
+            />
+          )}
+        </Card>
+      ) : null}
+
+      <Section title="Мои тренировки">
+        <P muted style={{ fontSize: 13, marginBottom: 10 }}>
+          Собери тренировку сам: выбери упражнения, подходы и вес. Тренер её не меняет.
+        </P>
+        {templates.map((t) => (
+          <Card key={t.id} style={{ marginBottom: 10 }}>
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>{t.title}</Text>
+            <P muted style={{ fontSize: 13, marginTop: 2 }}>
+              {t.exercises.length} упр. · ≈ {estimateMinutes(t.exercises)} мин
+            </P>
+            {scheduling === t.id ? (
+              <>
+                <P style={{ marginTop: 10, fontSize: 13 }}>На какой день поставить?</P>
+                <Row gap={8} style={{ flexWrap: 'wrap', marginTop: 8 }}>
+                  {nextDays.map((d) => (
+                    <Chip key={d} label={formatDay(d)} onPress={() => schedule(t.id, d)} />
+                  ))}
+                </Row>
+                <Pressable onPress={() => setScheduling(null)} style={{ paddingTop: 10 }}>
+                  <Text style={{ color: colors.muted }}>Отмена</Text>
+                </Pressable>
+              </>
+            ) : (
+              <Row gap={8} style={{ marginTop: 12, flexWrap: 'wrap' }}>
+                <Button
+                  title="Начать"
+                  icon="play"
+                  style={{ flex: 1, height: 44, minWidth: 110 }}
+                  onPress={() => {
+                    const wid = startTemplateToday(t.id);
+                    if (wid) router.push(`/checkin?id=${wid}`);
+                  }}
+                />
+                <SmallIcon name="calendar-outline" label="В план" onPress={() => setScheduling(t.id)} />
+                <SmallIcon name="create-outline" label="Изменить" onPress={() => router.push(`/builder?id=${t.id}`)} />
+                <SmallIcon
+                  name="trash-outline"
+                  label="Удалить"
+                  onPress={() => confirmAction('Удалить тренировку?', `«${t.title}» будет удалена.`, 'Удалить', () => deleteTemplate(t.id))}
+                />
+              </Row>
+            )}
+          </Card>
+        ))}
+        <Button title="Собрать свою тренировку" icon="add" variant="ghost" onPress={() => router.push('/builder')} />
+      </Section>
+
+      <Section
+        title="План на неделю"
+        right={
+          <Pressable onPress={regenerate} disabled={loading}>
+            <Row gap={4}>
+              <Ionicons name="refresh" size={16} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontWeight: '600' }}>{loading ? 'Составляю…' : 'Обновить'}</Text>
+            </Row>
+          </Pressable>
+        }
+      >
+        {plan
+          .slice()
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((w) => (
+            <Row key={w.id} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+              <Ionicons
+                name={w.status === 'done' ? 'checkmark-circle' : w.status === 'skipped' ? 'close-circle' : 'ellipse-outline'}
+                size={22}
+                color={w.status === 'done' ? colors.success : w.status === 'skipped' ? colors.danger : colors.muted}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: '600' }}>{w.title}</Text>
+                <P muted style={{ fontSize: 13 }}>
+                  {formatDay(w.date)} · ~{w.estMinutes} мин
+                </P>
+              </View>
+            </Row>
+          ))}
+        {!cloudEnabled ? (
+          <P muted style={{ marginTop: 12, fontSize: 13 }}>
+            Офлайн-режим: план строит встроенный алгоритм. Подключи облако, чтобы включить ИИ-тренера (см. Профиль).
+          </P>
+        ) : null}
+      </Section>
+    </Screen>
+  );
+}
+
+function SmallIcon({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} style={{ alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 }}>
+      <Ionicons name={name} size={20} color={colors.text} />
+      <Text style={{ color: colors.muted, fontSize: 11 }}>{label}</Text>
+    </Pressable>
+  );
+}

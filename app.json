@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "HomeFit",
+    "slug": "homefit",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "homefit",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0D12",
+    "icon": "./assets/icon.png",
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.homefit.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.homefit.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B0D12"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0D12"
+        }
+      ],
+      "expo-status-bar",
+      "expo-font"
+    ]
+  }
+}

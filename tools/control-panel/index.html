@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пульт HomeFit</title>
+<style>
+  :root { --bg:#0B0D12; --card:#151922; --alt:#1C2230; --border:#262D3D; --text:#F2F4F8; --muted:#8A93A6; --primary:#C6FF3D; --ptext:#0B0D12; --danger:#FF4D6A; --ok:#3DDC97; --warn:#FFC845; --info:#5AB8FF; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -.5px; }
+  h2 { font-size: 22px; margin: 36px 0 12px; }
+  h3 { font-size: 18px; margin: 0; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; margin-bottom: 14px; }
+  .card.done { border-color: #2e5a45; }
+  .card.next { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+  .head { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .num { width:32px; height:32px; border-radius:50%; background:var(--alt); display:flex; align-items:center; justify-content:center; font-weight:800; flex:none; }
+  .done .num { background: var(--ok); color: var(--ptext); }
+  .row { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; align-items:center; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 12px 18px; cursor: pointer; background: var(--alt); color: var(--text); border: 1px solid var(--border); }
+  button:hover:not(:disabled) { filter: brightness(1.2); }
+  button.primary { background: var(--primary); color: var(--ptext); border-color: var(--primary); }
+  button.big { font-size: 18px; padding: 16px 26px; }
+  button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  input { font: inherit; flex: 1; min-width: 240px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border-radius:999px; background:var(--alt); font-weight:700; font-size:14px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); }
+  .msg { margin-top: 10px; padding: 10px 14px; border-radius: 12px; font-weight: 600; white-space: pre-wrap; }
+  .msg.ok { background: #13301f; color: var(--ok); }
+  .msg.err { background: #3a1520; color: #ff8fa3; }
+  .msg.info { background: var(--alt); color: var(--text); font-weight: 400; }
+  ol.how { margin: 8px 0 0; padding-left: 22px; color: var(--muted); }
+  ol.how li { margin: 3px 0; }
+  ol.how b { color: var(--text); }
+  .proj { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; margin-top:8px; }
+  #job { position: sticky; top: 0; z-index: 5; display: none; background: var(--alt); border: 1px solid var(--primary); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; }
+  #job.running { display:block; }
+  .spin { display:inline-block; width:16px; height:16px; border:3px solid var(--muted); border-top-color: var(--primary); border-radius:50%; animation: s 1s linear infinite; vertical-align: -3px; margin-right: 8px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  pre { background: #05060A; border: 1px solid var(--border); border-radius: 10px; padding: 10px; max-height: 320px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-word; color: #b9c0cf; }
+  .res { margin-top: 12px; display: grid; gap: 10px; }
+  .res .box { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .res .box h4 { margin: 0 0 6px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  a { color: var(--info); }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Пульт HomeFit</h1>
+  <p class="muted">Здесь всё делается кнопками, вводить команды не нужно. Пульт работает только на этом компьютере.</p>
+  <div class="row" style="margin-top:14px">
+    <span class="pill"><span class="dot" id="aiDot"></span><span id="aiText">ИИ-тренер: …</span></span>
+    <span class="pill" id="projPill" style="display:none"></span>
+  </div>
+
+  <div id="job" style="margin-top:18px">
+    <div><span class="spin"></span><b id="jobTitle"></b></div>
+    <p class="small muted" id="jobLast" style="margin:6px 0 0"></p>
+  </div>
+
+  <!-- ═══════════ 1. ПОДКЛЮЧЕНИЕ ═══════════ -->
+  <h2>1. Подключение ИИ-тренера</h2>
+
+  <section class="card" id="s1">
+    <div class="head"><div class="num">1</div><h3>Сервер Supabase</h3></div>
+    <p class="muted small">Бесплатный сервер: хранит данные и прячет секретные ключи, чтобы их не было видно на сайте.</p>
+    <div id="s1todo">
+      <ol class="how">
+        <li>Нажми <b>«Открыть Supabase»</b> и войди (можно через Google или GitHub).</li>
+        <li>Если проекта ещё нет: <b>New project</b> → любое имя (например, homefit) → придумай пароль → регион <b>Central EU (Frankfurt)</b> → <b>Create</b>. Подожди 1–2 минуты.</li>
+        <li>Нажми <b>«Создать токен»</b> → <b>Generate new token</b> → имя «homefit» → скопируй токен (начинается с <b>sbp_</b>).</li>
+        <li>Вставь токен в поле ниже и нажми <b>«Сохранить»</b>. Потом выбери свой проект.</li>
+      </ol>
+      <div class="row">
+        <button data-open="supabase">Открыть Supabase</button>
+        <button data-open="tokens">Создать токен</button>
+      </div>
+      <div class="row">
+        <input id="token" type="password" placeholder="Вставь сюда токен sbp_…" autocomplete="off">
+        <button class="primary" id="saveToken">Сохранить</button>
+      </div>
+    </div>
+    <div id="projects"></div>
+    <div id="s1done" style="display:none" class="row">
+      <span>✅ Подключён проект <b id="projName"></b></span>
+      <button id="changeProj">Сменить проект</button>
+    </div>
+    <div class="out" id="out1"></div>
+  </section>
+
+  <section class="card" id="s2">
+    <div class="head"><div class="num">2</div><h3>Ключ Gemini (ИИ от Google)</h3></div>
+    <p class="muted small">Это сам «мозг» тренера. Бесплатно в пределах лимита Google.</p>
+    <ol class="how">
+      <li>Нажми <b>«Получить ключ Gemini»</b> и войди в Google.</li>
+      <li><b>Create API key</b> → скопируй ключ.</li>
+      <li>Вставь ключ ниже и нажми <b>«Сохранить»</b>.</li>
+    </ol>
+    <div class="row"><button data-open="gemini">Получить ключ Gemini</button></div>
+    <div class="row">
+      <input id="gemini" type="password" placeholder="Вставь ключ Gemini" autocomplete="off">
+      <button class="primary" id="saveGemini">Сохранить</button>
+    </div>
+    <div class="out" id="out2"></div>
+  </section>
+
+  <section class="card" id="s3">
+    <div class="head"><div class="num">3</div><h3>Ключ YouTube (поиск видео) — по желанию</h3></div>
+    <p class="muted small">С ключом тренер присылает конкретные ролики с техникой. Без него — ссылку на поиск YouTube. Бесплатно: около 100 поисков в день, найденное запоминается.</p>
+    <ol class="how">
+      <li>Нажми <b>«Включить YouTube API»</b> → войди в Google → если просит, создай проект → нажми <b>Enable</b>.</li>
+      <li>Нажми <b>«Создать ключ»</b> → <b>Create credentials</b> → <b>API key</b> → скопируй ключ.</li>
+      <li>Вставь ключ ниже и нажми <b>«Сохранить»</b>. Или нажми <b>«Пропустить»</b>.</li>
+    </ol>
+    <div class="row">
+      <button data-open="youtube">Включить YouTube API</button>
+      <button data-open="youtubeKeys">Создать ключ</button>
+    </div>
+    <div class="row">
+      <input id="youtube" type="password" placeholder="Вставь ключ YouTube" autocomplete="off">
+      <button class="primary" id="saveYoutube">Сохранить</button>
+      <button id="skipYoutube">Пропустить</button>
+    </div>
+    <div class="out" id="out3"></div>
+  </section>
+
+  <section class="card" id="s4">
+    <div class="head"><div class="num">4</div><h3>Включить ИИ-тренера</h3></div>
+    <p class="muted small">Пульт сам создаст таблицы в базе, загрузит тренера на сервер и проверит, что он отвечает. Первый раз это занимает 1–3 минуты.</p>
+    <div class="row"><button class="primary big" id="enable">⚡ Включить ИИ-тренера</button></div>
+    <div class="out" id="out4"></div>
+  </section>
+
+  <!-- ═══════════ 2. ПРОВЕРКА И ВЫПУСК ═══════════ -->
+  <h2>2. Проверка и выпуск сайта</h2>
+
+  <section class="card" id="c1">
+    <div class="head"><div class="num">🔍</div><h3>Проверить приложение</h3></div>
+    <p class="muted small">Автоматически проверяет код и запускает автотесты (безопасность нагрузок, предложения тренера, ссылки на видео).</p>
+    <div class="row"><button class="primary" id="check">Проверить приложение</button></div>
+    <div class="out" id="outC1"></div>
+  </section>
+
+  <section class="card" id="c2">
+    <div class="head"><div class="num">🤖</div><h3>Проверить ИИ</h3></div>
+    <p class="muted small">Задаёт тренеру 3 тестовых вопроса: про технику махов гирей, видео и разбор слишком тяжёлой тренировки. Показывает настоящие ответы.</p>
+    <div class="row"><button class="primary" id="testAi">Проверить ИИ</button></div>
+    <div class="out" id="outC2"></div>
+  </section>
+
+  <section class="card" id="c3">
+    <div class="head"><div class="num">▶️</div><h3>Открыть сайт для проверки</h3></div>
+    <p class="muted small">Запускает сайт на компьютере, чтобы ты сам всё попробовал (вкладка «Тренер»).</p>
+    <div class="row">
+      <button class="primary" id="devStart">Открыть сайт</button>
+      <button id="devStop">⏹ Остановить</button>
+    </div>
+    <div class="out" id="outC3"></div>
+  </section>
+
+  <section class="card" id="c4">
+    <div class="head"><div class="num">📦</div><h3>Собрать сайт</h3></div>
+    <p class="muted small">Готовит сайт к публикации и складывает архив в папку «Загрузки» (homefit-site-ai.zip).</p>
+    <div class="row">
+      <button class="primary" id="build">Собрать сайт</button>
+      <button id="showZip">Показать в папке</button>
+    </div>
+    <div class="out" id="outC4"></div>
+  </section>
+
+  <section class="card" id="c5">
+    <div class="head"><div class="num">🌐</div><h3>Опубликовать</h3></div>
+    <p class="muted small">Выкладывает собранный сайт на <b>homefit-ai-coach.netlify.app</b>. Ссылка не меняется, после нажатия у всех откроется новая версия. Сначала нажми «Собрать сайт».</p>
+    <div class="row"><button class="primary" id="publish">Опубликовать</button></div>
+    <div class="out" id="outC5"></div>
+  </section>
+
+  <section class="card" id="c6">
+    <div class="head"><div class="num">📤</div><h3>Отправить на GitHub</h3></div>
+    <p class="muted small">Сохраняет все изменения в репозиторий на GitHub. Перед отправкой Пульт сам проверяет, что в файлах нет ключей и токенов: если найдёт — ничего не отправит.</p>
+    <div class="row"><input id="ghMsg" maxlength="100" placeholder="Что изменилось? Например: Add English README" style="flex:1"></div>
+    <div class="row"><button class="primary" id="ghPush">📤 Отправить на GitHub</button></div>
+    <div class="out" id="outC6"></div>
+  </section>
+
+  <h2>Если что-то пошло не так</h2>
+  <section class="card">
+    <p class="muted small">Возвращает код приложения к состоянию до этапа 0 (GitHub, проверки кода) (резервная копия от 25.12.2026). Ключи, данные и сервер ИИ в Supabase не трогает.</p>
+    <div class="row"><button class="danger" id="rollback">↩️ Откатить изменения</button></div>
+    <div class="out" id="outR"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let st = {};
+
+async function api(name, body = {}) {
+  const r = await fetch('/api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-HomeFit-Panel': '1' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ error: 'Пульт не ответил' }));
+  if (!r.ok || d.error) throw new Error(d.error || 'Ошибка');
+  return d;
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function show(outId, kind, text, extraHtml = '', log) {
+  const el = $(outId);
+  el.innerHTML = (text ? `<div class="msg ${kind}">${esc(text)}</div>` : '') + extraHtml +
+    (log && log.length ? `<details><summary>Подробности</summary><pre>${esc(log.join('\n'))}</pre></details>` : '');
+}
+
+async function waitJob(jobId, outId, renderResult) {
+  const box = $('job');
+  box.className = 'running';
+  for (;;) {
+    const r = await fetch('/api/job/' + jobId);
+    const j = await r.json();
+    $('jobTitle').textContent = j.title + '…';
+    $('jobLast').textContent = (j.log && j.log.length ? j.log[j.log.length - 1] : '').slice(0, 160);
+    if (j.status !== 'running') {
+      box.className = '';
+      if (j.status === 'ok') show(outId, 'ok', j.message, renderResult ? renderResult(j.result) : '', j.log);
+      else show(outId, 'err', j.message, '', j.log);
+      await refresh();
+      return j;
+    }
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+}
+
+/** Нажатие кнопки: блокирует её, запускает действие, показывает результат. */
+async function act(btn, name, body, outId, renderResult) {
+  btn.disabled = true;
+  show(outId, 'info', 'Выполняю…');
+  try {
+    const d = await api(name, body);
+    if (d.jobId) await waitJob(d.jobId, outId, renderResult);
+    else show(outId, 'ok', d.message || 'Готово', d.projects ? '' : '');
+    return d;
+  } catch (e) {
+    show(outId, 'err', e.message);
+  } finally {
+    btn.disabled = false;
+    await refresh();
+  }
+}
+
+function renderProjects(list) {
+  if (!list || !list.length) {
+    $('projects').innerHTML = `<div class="msg info">В аккаунте пока нет проектов. Нажми «Открыть Supabase» → New project, подожди 1–2 минуты и нажми <button id="reloadProj">Обновить список</button></div>`;
+    $('reloadProj').onclick = loadProjects;
+    return;
+  }
+  $('projects').innerHTML = '<p style="margin-top:14px"><b>Выбери проект:</b></p>' + list.map((p) =>
+    `<div class="proj"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.region || '')} ${p.status && p.status !== 'ACTIVE_HEALTHY' ? '· ' + esc(p.status) : ''}</span></div><button class="primary" data-ref="${esc(p.ref)}">Выбрать</button></div>`).join('');
+  $('projects').querySelectorAll('button[data-ref]').forEach((b) => b.onclick = async () => {
+    const d = await act(b, 'selectProject', { ref: b.dataset.ref }, 'out1');
+    if (d) $('projects').innerHTML = '';
+  });
+}
+async function loadProjects() {
+  try { renderProjects((await api('projects')).projects); } catch (e) { show('out1', 'err', e.message); }
+}
+
+function renderEnable(r) {
+  return r && r.reply ? `<div class="res"><div class="box"><h4>Ответ тренера</h4>${esc(r.reply)}</div></div>` : '';
+}
+function renderTest(r) {
+  if (!r) return '';
+  const vids = (r.videos || []).map((v) => `<li><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a>${v.channel ? ' <span class="muted small">' + esc(v.channel) + '</span>' : ''}</li>`).join('');
+  const ch = (r.changes || []).map((c) => `<li><b>${esc(c.date)}</b>: ${esc(c.reason)}<br><span class="muted small">${(c.exercises || []).map((e) => esc(e.exerciseId) + ' ' + e.sets + '×' + (e.reps ?? e.seconds + ' с') + (e.weightKg ? ', ' + e.weightKg + ' кг' : '')).join(' · ')}</span></li>`).join('');
+  return `<div class="res">
+    <div class="box"><h4>1. Вопрос «Как делать махи гирей?»</h4>${esc(r.chat)}</div>
+    <div class="box"><h4>2. Видео с техникой</h4>${r.youtubeConfigured ? '' : '<p class="muted small">Ключ YouTube не задан или лимит исчерпан: показана только ссылка на поиск.</p>'}<ul>${vids}</ul></div>
+    <div class="box"><h4>3. Разбор тренировки «RPE 10, слишком тяжело»</h4>${esc(r.review)}${ch ? '<p class="muted small" style="margin-top:8px">Предложенные изменения:</p><ul>' + ch + '</ul>' : '<p class="muted small">Изменений не предложено.</p>'}</div>
+    ${r.technique ? `<div class="box"><h4>4. «Махи гирей даются тяжело» → облегчённый вариант</h4><b>${esc(r.technique.variantName)}</b><br>${esc(r.technique.why || '')}<ol>${(r.technique.steps || []).map((s) => '<li>' + esc(s) + '</li>').join('')}</ol>${r.technique.setup ? '<p class="muted small">Подготовка: ' + esc(r.technique.setup) + '</p>' : ''}</div>` : ''}
+  </div>`;
+}
+
+async function refresh() {
+  try {
+    st = await api('status');
+  } catch { return; }
+  // индикатор
+  const dot = $('aiDot'), txt = $('aiText');
+  if (st.aiWorks === true) { dot.style.background = 'var(--ok)'; txt.textContent = 'ИИ-тренер: работает'; }
+  else if (st.aiWorks === false) { dot.style.background = 'var(--danger)'; txt.textContent = 'ИИ-тренер: не отвечает'; }
+  else { dot.style.background = 'var(--muted)'; txt.textContent = 'ИИ-тренер: не подключён'; }
+  if (st.projectName) { $('projPill').style.display = ''; $('projPill').textContent = 'Проект: ' + st.projectName; }
+
+  // шаги подключения
+  const s1 = !!(st.hasToken && st.projectRef && st.envOk);
+  $('s1todo').style.display = s1 ? 'none' : '';
+  $('s1done').style.display = s1 ? '' : 'none';
+  $('projName').textContent = st.projectName || '';
+  const steps = [
+    ['s1', s1],
+    ['s2', st.geminiSet],
+    ['s3', st.youtubeSet || st.youtubeSkipped],
+    ['s4', st.aiWorks === true],
+  ];
+  let nextMarked = false;
+  for (const [id, done] of steps) {
+    const el = $(id);
+    el.classList.toggle('done', !!done);
+    el.classList.toggle('next', !done && !nextMarked);
+    if (!done && !nextMarked) nextMarked = true;
+  }
+  $('saveGemini').disabled = !s1;
+  $('saveYoutube').disabled = !s1;
+  $('enable').disabled = !(s1 && st.geminiSet);
+
+  // выпуск
+  $('testAi').disabled = !st.enabledAt;
+  $('devStop').disabled = !st.devRunning;
+  $('devStart').textContent = st.devRunning ? 'Открыть сайт ещё раз' : 'Открыть сайт';
+  $('build').disabled = st.checkOk !== true;
+  $('build').title = st.checkOk !== true ? 'Сначала нажми «Проверить приложение»' : '';
+  $('showZip').disabled = !st.zipExists;
+  $('publish').disabled = !st.builtAt;
+  const rel = [['c1', st.checkOk === true], ['c2', st.aiTestOk === true || !st.enabledAt], ['c3', false], ['c4', !!st.builtAt], ['c5', false]];
+  rel.forEach(([id, done]) => $(id).classList.toggle('done', done));
+  $('rollback').disabled = !st.backupExists;
+}
+
+// кнопки-ссылки
+document.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => api('open', { what: b.dataset.open }).catch((e) => alert(e.message)));
+
+$('saveToken').onclick = async (e) => {
+  const d = await act(e.target, 'saveToken', { token: $('token').value }, 'out1');
+  if (d) {
+    $('token').value = '';
+    if (d.autoSelected) { show('out1', 'ok', 'Токен принят. ' + d.message); $('projects').innerHTML = ''; }
+    else { show('out1', 'ok', 'Токен принят.'); renderProjects(d.projects); }
+    await refresh();
+  }
+};
+$('changeProj').onclick = () => { $('s1done').style.display = 'none'; loadProjects(); };
+$('saveGemini').onclick = async (e) => { const d = await act(e.target, 'saveGemini', { key: $('gemini').value }, 'out2'); if (d) $('gemini').value = ''; };
+$('saveYoutube').onclick = async (e) => { const d = await act(e.target, 'saveYoutube', { key: $('youtube').value }, 'out3'); if (d) $('youtube').value = ''; };
+$('skipYoutube').onclick = (e) => act(e.target, 'skipYoutube', {}, 'out3');
+$('enable').onclick = (e) => act(e.target, 'enable', {}, 'out4', renderEnable);
+$('check').onclick = (e) => act(e.target, 'check', {}, 'outC1');
+$('testAi').onclick = (e) => act(e.target, 'testAi', {}, 'outC2', renderTest);
+$('devStart').onclick = (e) => act(e.target, 'devStart', {}, 'outC3');
+$('devStop').onclick = (e) => act(e.target, 'devStop', {}, 'outC3');
+$('build').onclick = (e) => act(e.target, 'build', {}, 'outC4');
+$('showZip').onclick = () => api('show', { what: 'zip' }).catch((e) => alert(e.message));
+$('publish').onclick = (e) => act(e.target, 'publish', {}, 'outC5');
+$('ghPush').onclick = (e) => {
+  const message = $('ghMsg').value.trim();
+  if (message.length < 3) { alert('Напиши коротко, что изменилось (от 3 символов).'); return; }
+  act(e.target, 'githubPush', { message }, 'outC6');
+};
+$('rollback').onclick = (e) => {
+  if (confirm('Точно откатить код к копии от 25.12.2026? Папки app, src и supabase/functions, supabase/migrations будут заменены резервной копией.')) act(e.target, 'rollback', {}, 'outR');
+};
+
+refresh().then(() => {
+  if (st.job && st.job.status === 'running') waitJob(st.job.id, 'outC1');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,844 @@
+// «Пульт HomeFit» — локальная страница с кнопками вместо команд в терминале.
+// Запуск: двойной щелчок по «Пульт HomeFit.cmd». Работает только на этом компьютере (127.0.0.1).
+// Выполняет ТОЛЬКО фиксированный список действий; произвольные команды со страницы не принимаются.
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PORT = 4545;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..');
+const STATE_FILE = path.join(HERE, 'local-state.json'); // токены/флаги — только на этом компьютере
+const ENV_FILE = path.join(ROOT, '.env');
+const DIST = path.join(ROOT, 'dist');
+const ZIP = path.join(os.homedir(), 'Downloads', 'homefit-site-ai.zip');
+const BACKUP = path.resolve(ROOT, '..', 'homefit-backup-2026-12-25');
+const DEV_PORT = 8081;
+const MGMT = 'https://api.supabase.com/v1';
+const NODE_DIR = path.dirname(process.execPath);
+// Portable Git и GitHub CLI (ставятся в C:\Users\<имя>\tools, как и Node)
+const GIT_DIR = path.join(os.homedir(), 'tools', 'git', 'cmd');
+const GH_DIR = path.join(os.homedir(), 'tools', 'gh', 'bin');
+
+// ───────────── Состояние ─────────────
+
+function loadState() {
+  try {
+    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+function saveState(patch) {
+  const s = { ...loadState(), ...patch };
+  fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2));
+  return s;
+}
+
+function readEnv() {
+  const out = {};
+  try {
+    for (const line of fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m) out[m[1]] = m[2];
+    }
+  } catch {
+    /* нет файла */
+  }
+  return out;
+}
+function writeEnv(vars) {
+  const cur = readEnv();
+  const all = { ...cur, ...vars };
+  const text =
+    '# Создано «Пультом HomeFit». Ключи Supabase для приложения (публичные, их можно встраивать в сайт).\n' +
+    Object.entries(all)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n') +
+    '\n';
+  fs.writeFileSync(ENV_FILE, text);
+}
+
+// ───────────── Задачи (длинные действия с журналом) ─────────────
+
+const jobs = new Map();
+let currentJob = null;
+
+function startJob(title, fn) {
+  if (currentJob && jobs.get(currentJob)?.status === 'running') {
+    return { error: 'Подожди: ещё выполняется «' + jobs.get(currentJob).title + '».' };
+  }
+  const id = randomBytes(6).toString('hex');
+  const job = { id, title, status: 'running', log: [], message: '', result: null, startedAt: Date.now() };
+  jobs.set(id, job);
+  currentJob = id;
+  const log = (s) => {
+    const clean = String(s).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+    job.log.push(...clean.split(/\r?\n/).filter((l) => l.trim()));
+    if (job.log.length > 2000) job.log.splice(0, job.log.length - 2000);
+  };
+  Promise.resolve()
+    .then(() => fn(log, job))
+    .then((r) => {
+      job.status = 'ok';
+      if (r && typeof r === 'object') {
+        job.message = r.message ?? 'Готово';
+        job.result = r.result ?? null;
+      } else job.message = r || 'Готово';
+    })
+    .catch((e) => {
+      job.status = 'error';
+      job.message = e?.human || e?.message || String(e);
+      log('ОШИБКА: ' + (e?.stack || e));
+    });
+  return { jobId: id };
+}
+
+class HumanError extends Error {
+  constructor(human, detail) {
+    super(detail || human);
+    this.human = human;
+  }
+}
+
+function procEnv(extra = {}) {
+  const st = loadState();
+  return {
+    ...process.env,
+    PATH: [NODE_DIR, GIT_DIR, GH_DIR, process.env.PATH].join(path.delimiter),
+    CI: '1',
+    BROWSER: 'none',
+    EXPO_NO_TELEMETRY: '1',
+    ...(st.accessToken ? { SUPABASE_ACCESS_TOKEN: st.accessToken } : {}),
+    ...extra,
+  };
+}
+
+/** Запускает фиксированную команду. Аргументы никогда не берутся из текста пользователя без проверки. */
+function run(cmd, log, opts = {}) {
+  return new Promise((resolve) => {
+    log(`> ${cmd}`);
+    const child = spawn(cmd, { cwd: opts.cwd ?? ROOT, shell: true, env: procEnv(opts.env), windowsHide: true });
+    let out = '';
+    const onData = (d) => {
+      out += d.toString();
+      log(d.toString());
+    };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    const timer = opts.timeoutMs ? setTimeout(() => killTree(child.pid), opts.timeoutMs) : null;
+    child.on('close', (code) => {
+      if (timer) clearTimeout(timer);
+      resolve({ code, out });
+    });
+  });
+}
+
+function killTree(pid) {
+  if (!pid) return;
+  if (process.platform === 'win32') spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
+  else
+    try {
+      process.kill(-pid);
+    } catch {
+      /* уже остановлен */
+    }
+}
+
+function openExternal(target) {
+  if (process.platform === 'win32') spawn('rundll32', ['url.dll,FileProtocolHandler', target], { windowsHide: true, detached: true });
+  else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [target], { detached: true });
+}
+function showInFolder(p) {
+  if (process.platform === 'win32')
+    spawn('explorer.exe', [fs.existsSync(p) && fs.statSync(p).isFile() ? `/select,${p}` : p], { detached: true });
+  else openExternal(path.dirname(p));
+}
+
+// ───────────── Supabase Management API ─────────────
+
+async function mgmt(method, url, body, token = loadState().accessToken) {
+  if (!token) throw new HumanError('Сначала вставь токен Supabase (шаг 1).');
+  const res = await fetch(MGMT + url, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (res.status === 401) throw new HumanError('Supabase не принял токен. Создай новый токен и вставь его ещё раз.', text);
+  if (!res.ok) throw new HumanError(`Supabase ответил ошибкой ${res.status}: ${String(data?.message ?? text).slice(0, 300)}`, text);
+  return data;
+}
+
+/** Убирает то, что часто цепляется при копировании: пробелы, переносы, кавычки, «ИМЯ=». */
+function cleanKey(k) {
+  return String(k ?? '')
+    .replace(/^\s*[A-Z_]+\s*=\s*/, '')
+    .replace(/[\s"'`«»]/g, '');
+}
+
+const validRef = (r) => typeof r === 'string' && /^[a-z0-9]{20}$/.test(r);
+
+// ───────────── Тестовые данные для проверки ИИ ─────────────
+
+function addDays(n) {
+  const d = new Date(Date.now() + n * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+const TEST_PROFILE = {
+  level: 'beginner',
+  goals: ['muscle'],
+  age: 22,
+  weightKg: 72,
+  heightCm: 178,
+  daysPerWeek: 3,
+  minutesPerSession: 40,
+  equipment: { kettlebells: [12, 16], dumbbells: [], pullupBar: false, dipBars: false },
+  healthAreas: [],
+  healthNotes: '',
+  test: { pullups: 0, pushups: 15, squats: 30 },
+};
+const TEST_CATALOG = [
+  {
+    id: 'kb_swing',
+    name: 'Махи гирей двумя руками',
+    equipment: 'kettlebell',
+    category: 'full',
+    muscles: ['glutes', 'hamstrings'],
+    level: 'beginner',
+    mode: 'reps',
+  },
+  {
+    id: 'kb_goblet_squat',
+    name: 'Гоблет-присед с гирей',
+    equipment: 'kettlebell',
+    category: 'legs',
+    muscles: ['quads', 'glutes'],
+    level: 'beginner',
+    mode: 'reps',
+  },
+  {
+    id: 'kb_row',
+    name: 'Тяга гири в наклоне',
+    equipment: 'kettlebell',
+    category: 'pull',
+    muscles: ['back'],
+    level: 'beginner',
+    mode: 'reps',
+  },
+  {
+    id: 'bw_pushup',
+    name: 'Отжимания от пола',
+    equipment: 'bodyweight',
+    category: 'push',
+    muscles: ['chest', 'triceps'],
+    level: 'beginner',
+    mode: 'reps',
+  },
+  { id: 'bw_squat', name: 'Приседания', equipment: 'bodyweight', category: 'legs', muscles: ['quads'], level: 'beginner', mode: 'reps' },
+  {
+    id: 'bw_glute_bridge',
+    name: 'Ягодичный мост',
+    equipment: 'bodyweight',
+    category: 'legs',
+    muscles: ['glutes'],
+    level: 'beginner',
+    mode: 'reps',
+  },
+];
+const TEST_UPCOMING = [
+  {
+    date: addDays(1),
+    title: 'Всё тело',
+    exercises: [
+      { exerciseId: 'kb_swing', sets: 4, reps: 15, weightKg: 16, restSec: 60 },
+      { exerciseId: 'bw_pushup', sets: 4, reps: 12, restSec: 60 },
+      { exerciseId: 'kb_goblet_squat', sets: 4, reps: 10, weightKg: 16, restSec: 90 },
+    ],
+  },
+];
+
+async function testSession() {
+  const env = readEnv();
+  const url = env.EXPO_PUBLIC_SUPABASE_URL;
+  const key = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new HumanError('Сначала выбери проект Supabase (шаг 1).');
+  const st = loadState();
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  if (st.testRefresh) {
+    const r = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ refresh_token: st.testRefresh }),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      saveState({ testRefresh: d.refresh_token });
+      return { url, key, token: d.access_token };
+    }
+  }
+  const r = await fetch(`${url}/auth/v1/signup`, { method: 'POST', headers, body: JSON.stringify({}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) {
+    throw new HumanError(
+      'Не удалось войти как тестовый пользователь. Проверь, что в Supabase включён анонимный вход (Пульт включает его сам на шаге выбора проекта — нажми «Выбрать» ещё раз).',
+      JSON.stringify(d),
+    );
+  }
+  saveState({ testRefresh: d.refresh_token });
+  return { url, key, token: d.access_token };
+}
+
+async function callCoach(sess, body) {
+  const r = await fetch(`${sess.url}/functions/v1/ai-coach`, {
+    method: 'POST',
+    headers: { apikey: sess.key, Authorization: `Bearer ${sess.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const text = await r.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = { raw: text };
+  }
+  if (!r.ok) {
+    const msg = data?.message || data?.error || text;
+    let human = `Сервер ИИ ответил ошибкой ${r.status}: ${String(msg).slice(0, 300)}`;
+    if (r.status === 404) human = 'Функция ИИ-тренера ещё не загружена на сервер. Нажми «Включить ИИ-тренера».';
+    if (String(msg).includes('GEMINI_API_KEY')) human = 'На сервере нет ключа Gemini. Вставь ключ Gemini (шаг 2) и нажми «Сохранить».';
+    if (String(msg).includes('API key not valid') || String(msg).includes('API_KEY_INVALID'))
+      human = 'Google не принял ключ Gemini. Создай новый ключ и сохрани его ещё раз.';
+    if (r.status === 429) human = 'Достигнут дневной лимит запросов к ИИ для тестового пользователя. Попробуй завтра.';
+    throw new HumanError(human, text);
+  }
+  return data;
+}
+
+// ───────────── Действия ─────────────
+
+let devChild = null;
+
+const actions = {
+  async status() {
+    const st = loadState();
+    const env = readEnv();
+    return {
+      hasToken: !!st.accessToken,
+      projectRef: st.projectRef ?? null,
+      projectName: st.projectName ?? null,
+      envOk: !!(env.EXPO_PUBLIC_SUPABASE_URL && env.EXPO_PUBLIC_SUPABASE_ANON_KEY),
+      geminiSet: !!st.geminiSet,
+      youtubeSet: !!st.youtubeSet,
+      youtubeSkipped: !!st.youtubeSkipped,
+      enabledAt: st.enabledAt ?? null,
+      aiWorks: st.aiWorks ?? null,
+      checkOk: st.checkOk ?? null,
+      aiTestOk: st.aiTestOk ?? null,
+      builtAt: st.builtAt ?? null,
+      devRunning: !!devChild,
+      devUrl: `http://localhost:${DEV_PORT}`,
+      zipExists: fs.existsSync(ZIP),
+      zipPath: ZIP,
+      backupExists: fs.existsSync(BACKUP),
+      job: currentJob ? summarizeJob(jobs.get(currentJob)) : null,
+    };
+  },
+
+  async open({ what }) {
+    const urls = {
+      supabase: 'https://supabase.com/dashboard/projects',
+      tokens: 'https://supabase.com/dashboard/account/tokens',
+      gemini: 'https://aistudio.google.com/apikey',
+      youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+      youtubeKeys: 'https://console.cloud.google.com/apis/credentials',
+      netlify: 'https://app.netlify.com/drop',
+    };
+    if (!urls[what]) throw new HumanError('Неизвестная ссылка');
+    openExternal(urls[what]);
+    return { ok: true };
+  },
+
+  async show({ what }) {
+    const map = { zip: fs.existsSync(ZIP) ? ZIP : path.dirname(ZIP), dist: DIST, project: ROOT };
+    if (!map[what]) throw new HumanError('Неизвестная папка');
+    showInFolder(map[what]);
+    return { ok: true };
+  },
+
+  async saveToken({ token }) {
+    token = String(token ?? '').trim();
+    if (!/^sbp_[A-Za-z0-9]{20,}$/.test(token))
+      throw new HumanError('Это не похоже на токен Supabase. Он начинается с «sbp_». Скопируй его целиком.');
+    const projects = listProjects(await mgmt('GET', '/projects', null, token));
+    saveState({ accessToken: token });
+    // Если адрес проекта уже записан в .env — подключаем этот проект сразу, без выбора из списка
+    const envRef = (readEnv().EXPO_PUBLIC_SUPABASE_URL ?? '').match(/^https:\/\/([a-z0-9]{20})\.supabase\.co/)?.[1];
+    if (envRef && projects.some((p) => p.ref === envRef)) {
+      const r = await actions.selectProject({ ref: envRef });
+      return { autoSelected: true, message: r.message, projects: [] };
+    }
+    return { projects };
+  },
+
+  async projects() {
+    return { projects: listProjects(await mgmt('GET', '/projects')) };
+  },
+
+  async selectProject({ ref }) {
+    if (!validRef(ref)) throw new HumanError('Неверный проект');
+    const projects = listProjects(await mgmt('GET', '/projects'));
+    const p = projects.find((x) => x.ref === ref);
+    if (!p) throw new HumanError('Проект не найден в твоём аккаунте');
+    const env = readEnv();
+    const sameProject = env.EXPO_PUBLIC_SUPABASE_URL === `https://${ref}.supabase.co` && env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+    if (!sameProject) {
+      // Новый формат ключей (publishable) предпочтительнее: в новых проектах старый anon-ключ может быть выключен
+      const keys = await mgmt('GET', `/projects/${ref}/api-keys?reveal=true`);
+      const pub = keys.find((k) => k.type === 'publishable' && k.api_key) ?? keys.find((k) => k.name === 'anon' && k.api_key);
+      if (!pub)
+        throw new HumanError('Не нашёл публичный ключ проекта. Проверь, что проект полностью создан, и попробуй ещё раз через минуту.');
+      writeEnv({ EXPO_PUBLIC_SUPABASE_URL: `https://${ref}.supabase.co`, EXPO_PUBLIC_SUPABASE_ANON_KEY: pub.api_key });
+    }
+    // Приложению нужен анонимный вход (пользователь начинает без регистрации)
+    let anonNote = '';
+    try {
+      await mgmt('PATCH', `/projects/${ref}/config/auth`, { external_anonymous_users_enabled: true });
+    } catch {
+      anonNote =
+        ' Анонимный вход включить не удалось: включи вручную в Supabase → Authentication → Sign In / Providers → «Allow anonymous sign-ins».';
+    }
+    saveState({ projectRef: ref, projectName: p.name, testRefresh: null, enabledAt: null, aiWorks: null });
+    return { message: `Проект «${p.name}» подключён.${anonNote}` };
+  },
+
+  async saveGemini({ key }) {
+    key = cleanKey(key);
+    if (!key) throw new HumanError('Поле пустое. Вставь ключ Gemini (Ctrl+V) и нажми «Сохранить».');
+    if (!/^[A-Za-z0-9_\-.]{20,}$/.test(key))
+      throw new HumanError('В ключе есть лишние символы. Скопируй ключ ещё раз кнопкой «копировать» рядом с ним в Google AI Studio.');
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) throw new HumanError('Google не принял этот ключ Gemini. Проверь, что скопировал его полностью, или создай новый.');
+    return startJob('Сохранение ключа Gemini', async (log) => {
+      await setSecrets({ GEMINI_API_KEY: key }, log);
+      saveState({ geminiSet: true });
+      return 'Ключ Gemini сохранён на сервере.';
+    });
+  },
+
+  async saveYoutube({ key }) {
+    key = cleanKey(key);
+    if (!key) throw new HumanError('Поле пустое. Вставь ключ YouTube (Ctrl+V) и нажми «Сохранить».');
+    if (!/^[A-Za-z0-9_\-.]{20,}$/.test(key)) throw new HumanError('В ключе есть лишние символы. Скопируй ключ ещё раз целиком.');
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=id&id=jNQXAC9IVRw&key=${encodeURIComponent(key)}`);
+    if (!r.ok) {
+      const t = await r.text();
+      if (t.includes('has not been used') || t.includes('disabled'))
+        throw new HumanError(
+          'Ключ рабочий, но YouTube Data API не включён. Нажми «Включить YouTube API», затем кнопку «Enable», и сохрани ключ ещё раз.',
+        );
+      throw new HumanError('Google не принял этот ключ YouTube. Проверь, что скопировал его полностью.');
+    }
+    return startJob('Сохранение ключа YouTube', async (log) => {
+      await setSecrets({ YOUTUBE_API_KEY: key }, log);
+      saveState({ youtubeSet: true, youtubeSkipped: false });
+      return 'Ключ YouTube сохранён на сервере.';
+    });
+  },
+
+  async skipYoutube() {
+    saveState({ youtubeSkipped: true });
+    return { message: 'Хорошо: вместо найденных роликов тренер будет давать ссылку на поиск YouTube.' };
+  },
+
+  async enable() {
+    return startJob('Включение ИИ-тренера', async (log) => {
+      const ref = requireProject();
+      log('1/3 Создаю таблицы в базе данных…');
+      const dir = path.join(ROOT, 'supabase', 'migrations');
+      for (const f of fs
+        .readdirSync(dir)
+        .filter((x) => x.endsWith('.sql'))
+        .sort()) {
+        log(`  миграция ${f}`);
+        await mgmt('POST', `/projects/${ref}/database/query`, { query: fs.readFileSync(path.join(dir, f), 'utf8') });
+      }
+      log('2/3 Загружаю ИИ-тренера на сервер (первый раз может занять пару минут)…');
+      let r = await supa(`functions deploy ai-coach --project-ref ${ref} --use-api`, log, 600000);
+      if (r.code !== 0 && /unknown flag/i.test(r.out)) r = await supa(`functions deploy ai-coach --project-ref ${ref}`, log, 600000);
+      if (r.code !== 0) {
+        if (/docker/i.test(r.out))
+          throw new HumanError('Для загрузки нужен Docker. Скажи об этом Claude: он переключит загрузку на облачный способ.');
+        throw new HumanError('Не получилось загрузить ИИ-тренера на сервер. Открой «Подробности» и покажи журнал Claude.');
+      }
+      saveState({ enabledAt: new Date().toISOString() });
+      log('3/3 Проверяю связь с ИИ…');
+      try {
+        const sess = await testSession();
+        const res = await callCoach(sess, {
+          action: 'chat',
+          today: addDays(0),
+          messages: [{ role: 'user', text: 'Привет! Ответь одним коротким предложением: ты на связи?' }],
+          focusExerciseId: null,
+          profile: TEST_PROFILE,
+          catalog: TEST_CATALOG,
+          history: [],
+          upcoming: [],
+        });
+        saveState({ aiWorks: true });
+        return { message: 'ИИ-тренер включён и отвечает!', result: { reply: res.reply } };
+      } catch (e) {
+        saveState({ aiWorks: false });
+        throw e;
+      }
+    });
+  },
+
+  async check() {
+    return startJob('Проверка приложения', async (log) => {
+      const tsc = await run('npx tsc --noEmit', log, { timeoutMs: 300000 });
+      const jest = await run('npx jest --ci', log, { timeoutMs: 300000 });
+      const m = jest.out.match(/Tests:\s+(?:(\d+) failed, )?(\d+) passed, (\d+) total/);
+      const failed = Number(m?.[1] ?? 0);
+      const passed = Number(m?.[2] ?? 0);
+      const ok = tsc.code === 0 && jest.code === 0;
+      saveState({ checkOk: ok });
+      if (!ok) {
+        const parts = [];
+        if (tsc.code !== 0) parts.push('в коде есть ошибки типов');
+        if (jest.code !== 0) parts.push(failed ? `не прошли ${failed} автотест(ов)` : 'автотесты не запустились');
+        throw new HumanError(`Найдены проблемы: ${parts.join(' и ')}. Открой «Подробности» и покажи журнал Claude.`);
+      }
+      return `Все проверки пройдены ✅ (${passed} автотест(ов), ошибок в коде нет)`;
+    });
+  },
+
+  async testAi() {
+    return startJob('Проверка ИИ', async (log) => {
+      requireProject();
+      const sess = await testSession();
+      log('Вопрос в чат…');
+      const chat = await callCoach(sess, {
+        action: 'chat',
+        today: addDays(0),
+        messages: [{ role: 'user', text: 'Как правильно делать махи гирей? Я новичок.' }],
+        focusExerciseId: 'kb_swing',
+        profile: TEST_PROFILE,
+        catalog: TEST_CATALOG,
+        history: [],
+        upcoming: TEST_UPCOMING,
+      });
+      log('Поиск видео…');
+      const vids = await callCoach(sess, { action: 'videos', exerciseId: 'kb_swing' });
+      log('Разбор тяжёлой тренировки…');
+      const review = await callCoach(sess, {
+        action: 'review',
+        today: addDays(0),
+        profile: TEST_PROFILE,
+        catalog: TEST_CATALOG,
+        workout: {
+          date: addDays(0),
+          title: 'Всё тело',
+          rpe: 10,
+          difficulty: 'too_hard',
+          comment: 'Было слишком тяжело, на махах гирей не смог доделать последние подходы',
+          failed: ['kb_swing'],
+          exercises: [{ id: 'kb_swing', target: { sets: 4, reps: 15, weightKg: 16 }, done: [15, 12, 8] }],
+        },
+        history: [],
+        upcoming: TEST_UPCOMING,
+      });
+      log('Подбор облегчённой техники…');
+      const tech = await callCoach(sess, {
+        action: 'technique',
+        exerciseId: 'kb_swing',
+        reasons: ['heavy'],
+        note: 'Гиря 16 кг тяжело, поясница устаёт',
+        profile: TEST_PROFILE,
+        catalog: TEST_CATALOG,
+        current: { sets: 4, reps: 15, weightKg: 16, restSec: 60 },
+      });
+      saveState({ aiTestOk: true, aiWorks: true });
+      const search = 'https://www.youtube.com/results?search_query=' + encodeURIComponent('Махи гирей двумя руками техника выполнения');
+      return {
+        message: 'ИИ-тренер работает ✅',
+        result: {
+          chat: chat.reply,
+          videos: [...(vids.videos ?? []), { title: 'Поиск на YouTube (запасная ссылка)', url: search }],
+          youtubeConfigured: (vids.videos ?? []).length > 0,
+          review: review.message,
+          changes: (review.changes ?? []).map((c) => ({ date: c.date, reason: c.reason, exercises: c.exercises })),
+          technique: tech.technique ?? null,
+        },
+      };
+    });
+  },
+
+  async devStart() {
+    if (devChild) {
+      openExternal(`http://localhost:${DEV_PORT}`);
+      return { message: 'Сайт уже запущен — открыл его в браузере.' };
+    }
+    return startJob('Запуск сайта для проверки', async (log) => {
+      log(`> npx expo start --web --port ${DEV_PORT}`);
+      devChild = spawn(`npx expo start --web --port ${DEV_PORT}`, { cwd: ROOT, shell: true, env: procEnv(), windowsHide: true });
+      devChild.stdout.on('data', (d) => log(d.toString()));
+      devChild.stderr.on('data', (d) => log(d.toString()));
+      devChild.on('close', () => (devChild = null));
+      const until = Date.now() + 180000;
+      while (Date.now() < until) {
+        if (!devChild) throw new HumanError('Сайт не запустился. Открой «Подробности» и покажи журнал Claude.');
+        try {
+          const r = await fetch(`http://localhost:${DEV_PORT}`);
+          if (r.ok) {
+            // первая загрузка собирает сайт — дёргаем его, чтобы браузер открылся уже на готовом
+            openExternal(`http://localhost:${DEV_PORT}`);
+            return 'Сайт запущен и открыт в браузере. Когда закончишь — нажми «Остановить».';
+          }
+        } catch {
+          /* ещё не готов */
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      throw new HumanError('Сайт слишком долго запускается. Попробуй ещё раз.');
+    });
+  },
+
+  async devStop() {
+    if (devChild) killTree(devChild.pid);
+    devChild = null;
+    return { message: 'Сайт остановлен.' };
+  },
+
+  async build() {
+    return startJob('Сборка сайта', async (log) => {
+      if (devChild) {
+        killTree(devChild.pid);
+        devChild = null;
+      }
+      const r = await run('npx expo export -p web', log, { timeoutMs: 600000 });
+      if (r.code !== 0) throw new HumanError('Сборка не удалась. Открой «Подробности» и покажи журнал Claude.');
+      if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new HumanError('Сборка завершилась, но сайт не появился в папке dist.');
+      fs.mkdirSync(path.dirname(ZIP), { recursive: true });
+      // tar.exe (есть в Windows 10/11) пишет пути через «/», как нужно Netlify.
+      // Compress-Archive в Windows PowerShell 5.1 пишет «\», и на сервере архив распаковывается неправильно.
+      fs.rmSync(ZIP, { force: true });
+      const items = fs
+        .readdirSync(DIST)
+        .map((n) => `"${n}"`)
+        .join(' ');
+      const z = await run(`tar.exe -a -c -f "${ZIP}" ${items}`, log, { timeoutMs: 300000, cwd: DIST });
+      if (z.code !== 0) throw new HumanError('Сайт собран, но архив создать не удалось.');
+      const env = readEnv();
+      saveState({ builtAt: new Date().toISOString() });
+      return env.EXPO_PUBLIC_SUPABASE_URL
+        ? `Архив готов: ${ZIP}. ИИ-тренер в этой сборке включён.`
+        : `Архив готов: ${ZIP}. Внимание: проект Supabase не подключён, сайт будет работать без ИИ.`;
+    });
+  },
+
+  async publish() {
+    if (!fs.existsSync(path.join(DIST, 'index.html'))) throw new HumanError('Сначала нажми «Собрать сайт».');
+    // Сайт уже создан в Netlify — обновляем его, ссылка остаётся прежней.
+    let siteId = null;
+    try {
+      siteId = JSON.parse(fs.readFileSync(path.join(ROOT, '.netlify', 'state.json'), 'utf8')).siteId;
+    } catch {}
+    if (siteId && /^[0-9a-f-]{36}$/i.test(siteId)) {
+      return startJob('Публикация сайта', async (log) => {
+        const r = await run(`npx --yes netlify-cli deploy --prod --dir dist --no-build --site ${siteId} --json`, log, {
+          timeoutMs: 600000,
+        });
+        const url = r.out.match(/"url":\s*"(https:[^"]+)"/)?.[1];
+        if (r.code !== 0 || !url) {
+          throw new HumanError(
+            /not logged in|login/i.test(r.out)
+              ? 'Netlify просит войти. Скажи Claude: он запустит вход, а ты нажмёшь «Authorize» в браузере.'
+              : 'Не получилось опубликовать. Открой «Подробности» и покажи журнал Claude.',
+          );
+        }
+        openExternal(url);
+        return `Сайт обновлён: ${url}`;
+      });
+    }
+    openExternal('https://app.netlify.com/drop');
+    showInFolder(DIST);
+    return { message: 'Открыл Netlify и папку с сайтом. Перетащи папку «dist» в окно браузера.' };
+  },
+
+  /** Отправить изменения на GitHub: проверка секретов → коммит → push. Команды фиксированные. */
+  async githubPush(body) {
+    const message = String(body?.message ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (message.length < 3 || message.length > 100) throw new HumanError('Опиши изменения коротко: от 3 до 100 символов.');
+    if (/[\u0000-\u001f`$"\\]/.test(message)) throw new HumanError('В описании нельзя использовать кавычки, обратную косую черту, ` и $.');
+    if (!fs.existsSync(path.join(ROOT, '.git'))) throw new HumanError('Репозиторий ещё не создан. Попроси Claude выполнить этап 0.');
+    return startJob('Отправка на GitHub', async (log) => {
+      const remote = await run('git remote get-url origin', log);
+      if (remote.code !== 0) throw new HumanError('Репозиторий не связан с GitHub. Попроси Claude подключить его.');
+      log('1/3 Проверяю, что в изменениях нет ключей и токенов…');
+      const sec = await run('node tools/check-secrets.mjs', log);
+      if (sec.code !== 0) throw new HumanError('Найдены секреты — ничего не отправлено. Открой «Подробности» и покажи журнал Claude.');
+      log('2/3 Сохраняю изменения (коммит)…');
+      await run('git add -A', log);
+      const staged = await run('git diff --cached --quiet', log);
+      if (staged.code !== 0) {
+        const msgFile = path.join(os.tmpdir(), `homefit-commit-${randomBytes(4).toString('hex')}.txt`);
+        fs.writeFileSync(msgFile, message + '\n', 'utf8');
+        const c = await run(`git commit -F "${msgFile}"`, log);
+        fs.rmSync(msgFile, { force: true });
+        if (c.code !== 0) throw new HumanError('Не получилось сохранить изменения. Открой «Подробности» и покажи журнал Claude.');
+      } else log('Новых изменений нет — отправляю то, что уже сохранено.');
+      log('3/3 Отправляю на GitHub…');
+      const p = await run('git push origin HEAD', log, { timeoutMs: 300000 });
+      if (p.code !== 0) throw new HumanError('GitHub не принял изменения. Открой «Подробности» и покажи журнал Claude.');
+      const url = remote.out.trim().replace(/\.git$/, '');
+      return `Готово: изменения на GitHub — ${url}`;
+    });
+  },
+
+  async rollback() {
+    if (!fs.existsSync(BACKUP)) throw new HumanError('Резервная копия не найдена.');
+    return startJob('Откат изменений', async (log) => {
+      // Только исходники. supabase/.temp (привязка к проекту) и ключи не трогаем.
+      for (const d of ['app', 'src', path.join('supabase', 'functions'), path.join('supabase', 'migrations')]) {
+        if (!fs.existsSync(path.join(BACKUP, d))) continue;
+        log(`Восстанавливаю ${d}…`);
+        fs.rmSync(path.join(ROOT, d), { recursive: true, force: true });
+        fs.cpSync(path.join(BACKUP, d), path.join(ROOT, d), { recursive: true });
+      }
+      for (const f of ['README.md', 'package.json', 'app.json']) {
+        if (fs.existsSync(path.join(BACKUP, f))) fs.copyFileSync(path.join(BACKUP, f), path.join(ROOT, f));
+      }
+      log('Обновляю библиотеки под восстановленный package.json…');
+      const inst = await run('npm install --no-audit --no-fund', log, { timeoutMs: 10 * 60 * 1000 });
+      if (inst.code !== 0)
+        throw new HumanError('Код восстановлен, но библиотеки не обновились. Нажми «Откатить» ещё раз при работающем интернете.');
+      return 'Код приложения восстановлен из копии от 25.12.2026. Сервер ИИ в Supabase остался как был: чтобы вернуть и его, нажми «⚡ Включить ИИ-тренера».';
+    });
+  },
+};
+
+function requireProject() {
+  const ref = loadState().projectRef;
+  if (!validRef(ref)) throw new HumanError('Сначала выбери проект Supabase (шаг 1).');
+  return ref;
+}
+
+function listProjects(projects) {
+  return (Array.isArray(projects) ? projects : []).map((p) => ({ ref: p.ref ?? p.id, name: p.name, region: p.region, status: p.status }));
+}
+
+/**
+ * Запуск Supabase CLI. Новые версии просят подтверждение («Re-run with --yes»), а ответить в окне Пульт не может:
+ * тогда повторяем команду с --yes. Если эта версия не знает --yes, первый запуск уже прошёл без вопроса.
+ */
+async function supa(args, log, timeoutMs) {
+  let r = await run(`npx --yes supabase@latest ${args}`, log, { timeoutMs });
+  if (/re-run with --yes|nothing was changed/i.test(r.out) && !/unknown flag/i.test(r.out)) {
+    log('Подтверждаю автоматически (--yes)…');
+    r = await run(`npx --yes supabase@latest ${args} --yes`, log, { timeoutMs });
+  }
+  return r;
+}
+
+/** Секреты передаются через временный файл (не через командную строку) и сразу удаляются. */
+async function setSecrets(vars, log) {
+  const ref = requireProject();
+  const tmp = path.join(os.tmpdir(), `homefit-secrets-${randomBytes(6).toString('hex')}.env`);
+  fs.writeFileSync(
+    tmp,
+    Object.entries(vars)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n') + '\n',
+    { mode: 0o600 },
+  );
+  try {
+    const r = await supa(`secrets set --env-file "${tmp}" --project-ref ${ref}`, log, 300000);
+    if (r.code !== 0)
+      throw new HumanError('Не получилось сохранить ключ на сервере Supabase. Открой «Подробности» и покажи журнал Claude.');
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+function summarizeJob(j) {
+  return j && { id: j.id, title: j.title, status: j.status, message: j.message, result: j.result, log: j.log.slice(-400) };
+}
+
+// ───────────── HTTP ─────────────
+
+const server = http.createServer(async (req, res) => {
+  // Защита: только localhost и только наши запросы со своей страницы
+  const host = req.headers.host ?? '';
+  if (host !== `localhost:${PORT}` && host !== `127.0.0.1:${PORT}`) {
+    res.writeHead(403).end('forbidden');
+    return;
+  }
+  const url = new URL(req.url, `http://${host}`);
+  if (req.method === 'GET' && url.pathname === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(fs.readFileSync(path.join(HERE, 'index.html')));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname.startsWith('/api/job/')) {
+    const j = jobs.get(url.pathname.slice(9));
+    res.writeHead(j ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(summarizeJob(j) ?? { error: 'нет такой задачи' }));
+    return;
+  }
+  if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
+    if (req.headers['x-homefit-panel'] !== '1' || !String(req.headers['content-type']).startsWith('application/json')) {
+      res.writeHead(403).end('forbidden');
+      return;
+    }
+    const name = url.pathname.slice(5);
+    const fn = Object.hasOwn(actions, name) ? actions[name] : null;
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+      if (body.length > 100000) req.destroy();
+    });
+    req.on('end', async () => {
+      try {
+        if (!fn) throw new HumanError('Неизвестное действие');
+        const out = await fn(body ? JSON.parse(body) : {});
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(out ?? {}));
+      } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: e?.human || 'Что-то пошло не так: ' + (e?.message || e) }));
+      }
+    });
+    return;
+  }
+  res.writeHead(404).end('not found');
+});
+
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.log('Пульт уже запущен — открываю его в браузере.');
+    openExternal(`http://localhost:${PORT}`);
+    setTimeout(() => process.exit(0), 500);
+  } else throw e;
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Пульт HomeFit работает: http://localhost:${PORT}`);
+  console.log('Не закрывай это окно, пока пользуешься Пультом.');
+  if (!process.env.HOMEFIT_PANEL_NO_OPEN) openExternal(`http://localhost:${PORT}`);
+});
+
+process.on('exit', () => devChild && killTree(devChild.pid));
+process.on('SIGINT', () => process.exit(0));
