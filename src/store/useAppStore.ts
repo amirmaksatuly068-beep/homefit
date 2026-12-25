@@ -7,6 +7,8 @@ import { getExercise } from '../domain/exercises';
 import { applyProgression, estimateMinutes } from '../domain/planner';
 import { CheckIn, CustomTemplate, LoggedExercise, PlannedWorkout, Profile, WorkoutLog } from '../domain/types';
 import { detectLang, Lang, setLang } from '../i18n/lang';
+import { setThemeMode, ThemeMode } from '../theme';
+import { DEFAULT_REMINDERS, ReminderSettings } from '../domain/reminders';
 import { todayStr } from '../lib/utils';
 
 export interface ActiveSession {
@@ -34,6 +36,17 @@ interface AppState {
   techniqueNotes: Record<string, TechniqueVariant>;
   /** Язык, выбранный в профиле (null — как в браузере/телефоне). */
   lang: Lang | null;
+  /** Тема: как в системе, светлая или тёмная. */
+  theme: ThemeMode;
+  /** Напоминания о тренировке. */
+  reminders: ReminderSettings;
+  /** День, за который напоминание уже показано (чтобы не повторять). */
+  reminderShownOn: string | null;
+  /** Ссылка на чужую тренировку, открытая до анкеты: покажем её после анкеты. */
+  pendingShare: string | null;
+  /** Когда менялись профиль и свои тренировки (для синхронизации между устройствами). */
+  profileUpdatedAt: string | null;
+  templatesUpdatedAt: string | null;
 
   setHydrated: () => void;
   setProfile: (p: Profile) => void;
@@ -62,6 +75,12 @@ interface AppState {
   /** Заменяет упражнение в тренировке на личный вариант. Возвращает true, если заменено. */
   applyVariantToWorkout: (workoutId: string, v: TechniqueVariant) => boolean;
   setLanguage: (lang: Lang) => void;
+  setTheme: (mode: ThemeMode) => void;
+  setReminders: (r: ReminderSettings) => void;
+  markReminderShown: (day: string) => void;
+  setPendingShare: (code: string | null) => void;
+  /** Данные после синхронизации с аккаунтом. */
+  applySync: (d: Pick<AppState, 'profile' | 'profileUpdatedAt' | 'logs' | 'templates' | 'templatesUpdatedAt'>) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -79,9 +98,15 @@ export const useAppStore = create<AppState>()(
       templates: [],
       techniqueNotes: {},
       lang: null,
+      theme: 'system',
+      reminders: DEFAULT_REMINDERS,
+      reminderShownOn: null,
+      pendingShare: null,
+      profileUpdatedAt: null,
+      templatesUpdatedAt: null,
 
       setHydrated: () => set({ hydrated: true }),
-      setProfile: (profile) => set({ profile }),
+      setProfile: (profile) => set({ profile, profileUpdatedAt: new Date().toISOString() }),
       // Новый план — старые предложения тренера к нему уже не относятся
       setPlan: (plan, note) =>
         set({
@@ -157,6 +182,8 @@ export const useAppStore = create<AppState>()(
           proposals: [],
           templates: [],
           techniqueNotes: {},
+          profileUpdatedAt: null,
+          templatesUpdatedAt: null,
         }),
 
       addChat: (...msgs) => set({ chat: [...get().chat, ...msgs].slice(-100) }),
@@ -186,9 +213,9 @@ export const useAppStore = create<AppState>()(
 
       saveTemplate: (t) => {
         const others = get().templates.filter((x) => x.id !== t.id);
-        set({ templates: [...others, t].slice(-30) });
+        set({ templates: [...others, t].slice(-30), templatesUpdatedAt: new Date().toISOString() });
       },
-      deleteTemplate: (id) => set({ templates: get().templates.filter((x) => x.id !== id) }),
+      deleteTemplate: (id) => set({ templates: get().templates.filter((x) => x.id !== id), templatesUpdatedAt: new Date().toISOString() }),
       startTemplateToday: (templateId) => {
         const { templates, profile, plan } = get();
         const t = templates.find((x) => x.id === templateId);
@@ -218,6 +245,14 @@ export const useAppStore = create<AppState>()(
         setLang(lang);
         set({ lang });
       },
+      setTheme: (theme) => {
+        setThemeMode(theme);
+        set({ theme });
+      },
+      setReminders: (reminders) => set({ reminders }),
+      markReminderShown: (day) => set({ reminderShownOn: day }),
+      setPendingShare: (pendingShare) => set({ pendingShare }),
+      applySync: (d) => set({ ...d }),
       applyVariantToWorkout: (workoutId, v) => {
         const { plan, session } = get();
         const w = plan.find((x) => x.id === workoutId);
@@ -268,11 +303,18 @@ export const useAppStore = create<AppState>()(
         templates: s.templates,
         techniqueNotes: s.techniqueNotes,
         lang: s.lang,
+        theme: s.theme,
+        reminders: s.reminders,
+        reminderShownOn: s.reminderShownOn,
+        pendingShare: s.pendingShare,
+        profileUpdatedAt: s.profileUpdatedAt,
+        templatesUpdatedAt: s.templatesUpdatedAt,
       }),
       // Даже если хранилище недоступно (приватный режим браузера) — не зависаем на загрузке
       onRehydrateStorage: () => (state) => {
         // Язык ставим до первого показа экранов, чтобы не мигал русский текст
         setLang(state?.lang ?? detectLang());
+        setThemeMode(state?.theme ?? 'system');
         useAppStore.setState({ hydrated: true });
       },
     },

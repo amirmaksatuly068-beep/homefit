@@ -10,7 +10,17 @@ Stored in the browser's local storage (web) or the app storage (phone):
 
 - questionnaire: name, level, goals, age, weight, height, equipment, health limits and notes, mini-test results;
 - workout plan, finished workouts (sets, reps, weights, RPE, comments), daily check-ins (sleep, energy, stress, soreness, pain);
-- chat with the coach, plan proposals, your own workout templates, technique variants.
+- chat with the coach, plan proposals, your own workout templates, technique variants;
+- settings: language, theme, reminder time.
+
+The installable web app (PWA) keeps an offline copy of the **app files only** (scripts, icons, fonts) in the browser cache.
+Server answers with personal data (Supabase, AI, Sentry) are never put in that cache.
+
+Reminders are shown by your browser or phone itself: in the browser while the site is open, in the phone app as local
+notifications scheduled on the device. No push server is involved and nothing about reminders is sent anywhere.
+
+A shared workout link (`/import?w=…`) contains only the workout title and exercises (ids, sets, reps, weight, rest):
+no name, no health data. It is decoded on the device; nothing is uploaded to share it.
 
 Without a cloud connection, nothing leaves the device.
 
@@ -18,13 +28,13 @@ Without a cloud connection, nothing leaves the device.
 
 When the AI coach is enabled, you get an **anonymous account** automatically (no email needed).
 
-| Table          | What                                                                                       | Who can see it                        |
-| -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------- |
-| `profiles`     | your questionnaire                                                                         | only you (Row Level Security)         |
-| `workout_logs` | finished workouts                                                                          | only you                              |
-| `ai_logs`      | requests to the AI coach and its answers (used for daily limits and to debug problems)     | you (read only) and the project owner |
-| `video_cache`  | YouTube search results per exercise, no personal data                                      | server only                           |
-| auth           | anonymous user id; email and a hashed password only if you choose «save progress to email» | Supabase Auth                         |
+| Table          | What                                                                                          | Who can see it                        |
+| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `profiles`     | your questionnaire and your own workout templates (to sync them between your devices)         | only you (Row Level Security)         |
+| `workout_logs` | finished workouts                                                                             | only you                              |
+| `ai_logs`      | requests to the AI coach and its answers (used for daily limits and to debug problems)        | you (read only) and the project owner |
+| `video_cache`  | YouTube search results per exercise, no personal data                                         | server only                           |
+| auth           | anonymous user id; your email only if you choose «save progress to email» or sign in by email | Supabase Auth                         |
 
 ## 3. Sent to third parties
 

@@ -19,6 +19,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     locale: 'ru-RU',
+    // The PWA service worker is tested on its own (e2e/stage4.spec.ts); elsewhere it stays off so it never
+    // stands between the page and the mocked backend.
+    serviceWorkers: 'block',
   },
   projects: [
     {

@@ -19,7 +19,7 @@ async function axe(page: Page, where: string): Promise<string[]> {
   return bad.map(
     (v) =>
       `${where}: ${v.id} — ${v.help} — ${v.nodes
-        .map((n) => n.target.join(' '))
+        .map((n) => `${n.target.join(' ')} [${n.any[0]?.message ?? n.failureSummary ?? ''}] «${(n.html ?? '').slice(0, 120)}»`)
         .slice(0, 3)
         .join(' | ')}`,
   );
@@ -76,56 +76,64 @@ test.describe('English interface', () => {
   });
 });
 
-test('accessibility: no serious axe violations on the main screens (ru and en)', async ({ page }) => {
-  page.on('dialog', (d) => void d.accept());
-  await mockBackend(page);
-  const problems: string[] = [];
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`${colorScheme} theme`, () => {
+    test.use({ colorScheme });
 
-  await page.goto('/');
-  await expect(page.getByText('Добро пожаловать в HomeFit')).toBeVisible();
-  problems.push(...(await axe(page, 'onboarding')));
+    test('accessibility: no serious axe violations on the main screens (ru and en)', async ({ page }) => {
+      page.on('dialog', (d) => void d.accept());
+      await mockBackend(page);
+      const problems: string[] = [];
 
-  // quick onboarding in Russian
-  await page.getByPlaceholder('Имя').fill('A11y');
-  for (let i = 0; i < 4; i++) await btn(page, 'Далее').click();
-  await btn(page, 'Турник').click();
-  await btn(page, 'Далее').click();
-  await btn(page, 'Я понимаю').click();
-  await btn(page, 'Далее').click();
-  problems.push(...(await axe(page, 'onboarding-schedule')));
-  await btn(page, 'Составить план').click();
-  await expect(page.getByText('План на неделю')).toBeVisible();
+      await page.goto('/');
+      await expect(page.getByText('Добро пожаловать в HomeFit')).toBeVisible();
+      problems.push(...(await axe(page, 'onboarding')));
 
-  for (const [path, marker] of [
-    ['/today', 'План на неделю'],
-    ['/coach', 'ИИ-тренер'],
-    ['/exercises', 'Мой инвентарь'],
-    ['/exercise/kb_swing', 'Подстроить под меня'],
-    ['/progress', 'Прогресс'],
-    ['/profile', 'Скачать мои данные (JSON)'],
-    ['/builder', 'Добавить упражнение'],
-  ] as const) {
-    await page.goto(path);
-    await expect(page.getByText(marker).first()).toBeVisible();
-    problems.push(...(await axe(page, path)));
-  }
+      // quick onboarding in Russian
+      await page.getByPlaceholder('Имя').fill('A11y');
+      for (let i = 0; i < 4; i++) await btn(page, 'Далее').click();
+      await btn(page, 'Турник').click();
+      await btn(page, 'Далее').click();
+      await btn(page, 'Я понимаю').click();
+      await btn(page, 'Далее').click();
+      problems.push(...(await axe(page, 'onboarding-schedule')));
+      await btn(page, 'Составить план').click();
+      await expect(page.getByText('План на неделю')).toBeVisible();
 
-  // icon-only buttons have names for screen readers
-  await page.goto('/builder');
-  await btn(page, 'Добавить упражнение').click();
-  await page.getByText('Отжимания от пола').first().click();
-  await expect(page.getByRole('button', { name: /Убрать «Отжимания от пола»/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Подходы: Увеличить/ })).toBeVisible();
-  problems.push(...(await axe(page, '/builder (with exercise)')));
+      for (const [path, marker] of [
+        ['/today', 'План на неделю'],
+        ['/coach', 'ИИ-тренер'],
+        ['/exercises', 'Мой инвентарь'],
+        ['/exercise/kb_swing', 'Подстроить под меня'],
+        ['/progress', 'Прогресс'],
+        ['/profile', 'Скачать мои данные (JSON)'],
+        ['/builder', 'Добавить упражнение'],
+        ['/account', 'Сохранить прогресс на почту'],
+        [`/import?w=${Buffer.from(JSON.stringify({ v: 1, t: 'A11y', e: [['bw_squat', 3, 10, 0, 60]] })).toString('base64url')}`, 'A11y'],
+      ] as const) {
+        await page.goto(path);
+        await expect(page.getByText(marker).first()).toBeVisible();
+        problems.push(...(await axe(page, path)));
+      }
 
-  // English
-  await page.goto('/profile');
-  await btn(page, 'English').click();
-  await expect(page.getByText('My data', { exact: true })).toBeVisible();
-  problems.push(...(await axe(page, '/profile (en)')));
-  await page.goto('/today');
-  await expect(page.getByText('Plan for the week')).toBeVisible();
-  problems.push(...(await axe(page, '/today (en)')));
+      // icon-only buttons have names for screen readers
+      await page.goto('/builder');
+      await btn(page, 'Добавить упражнение').click();
+      await page.getByText('Отжимания от пола').first().click();
+      await expect(page.getByRole('button', { name: /Убрать «Отжимания от пола»/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Подходы: Увеличить/ })).toBeVisible();
+      problems.push(...(await axe(page, '/builder (with exercise)')));
 
-  expect(problems).toEqual([]);
-});
+      // English
+      await page.goto('/profile');
+      await btn(page, 'English').click();
+      await expect(page.getByText('My data', { exact: true })).toBeVisible();
+      problems.push(...(await axe(page, '/profile (en)')));
+      await page.goto('/today');
+      await expect(page.getByText('Plan for the week')).toBeVisible();
+      problems.push(...(await axe(page, '/today (en)')));
+
+      expect(problems).toEqual([]);
+    });
+  });
+}

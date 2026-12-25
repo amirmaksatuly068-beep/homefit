@@ -91,7 +91,7 @@ export function TechniqueSheet({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#000a', justifyContent: 'flex-end' }}>
+      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}>
         <View
           style={{
             maxHeight: '92%',

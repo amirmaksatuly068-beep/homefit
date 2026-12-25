@@ -22,16 +22,60 @@ const user = {
   user_metadata: {},
 };
 
-function session() {
+/** The same person after signing in by email (the guest account keeps its id when an email is added). */
+export const EMAIL = 'e2e@example.com';
+export const OTP = '123456';
+const emailUser = { ...user, is_anonymous: false, email: EMAIL };
+
+function session(u: typeof user | typeof emailUser = user) {
   const now = Math.floor(Date.now() / 1000);
   return {
-    access_token: 'e2e-access-token',
+    access_token: u === user ? 'e2e-access-token' : 'e2e-email-token',
     token_type: 'bearer',
     expires_in: 3600,
     expires_at: now + 3600,
-    refresh_token: 'e2e-refresh',
-    user,
+    refresh_token: u === user ? 'e2e-refresh' : 'e2e-email-refresh',
+    user: u,
   };
+}
+
+/**
+ * In-memory tables (profiles, workout_logs). Pass the same object to two pages to simulate
+ * two devices of one person talking to one cloud.
+ */
+export type MockDb = Record<'profiles' | 'workout_logs', Record<string, unknown>[]>;
+export const newDb = (): MockDb => ({ profiles: [], workout_logs: [] });
+const KEY: Record<keyof MockDb, string> = { profiles: 'user_id', workout_logs: 'id' };
+
+/** Minimal PostgREST: eq filters, upsert by primary key, patch, select (all columns). */
+function rest(db: MockDb, method: string, url: URL, body: unknown, accept: string): { status: number; body?: unknown } {
+  const table = url.pathname.replace('/rest/v1/', '') as keyof MockDb;
+  if (!db[table]) return { status: 404, body: { message: 'no table' } };
+  const filters = [...url.searchParams.entries()].filter(([k, v]) => k !== 'select' && k !== 'order' && v.startsWith('eq.'));
+  const match = (row: Record<string, unknown>) => filters.every(([k, v]) => String(row[k]) === v.slice(3));
+  if (method === 'GET') {
+    const rows = db[table].filter(match);
+    if (accept.includes('vnd.pgrst.object'))
+      return rows.length === 1 ? { status: 200, body: rows[0] } : { status: 406, body: { code: 'PGRST116' } };
+    return { status: 200, body: rows };
+  }
+  if (method === 'POST') {
+    for (const row of (Array.isArray(body) ? body : [body]) as Record<string, unknown>[]) {
+      const i = db[table].findIndex((r) => r[KEY[table]] === row[KEY[table]]);
+      if (i >= 0) db[table][i] = { ...db[table][i], ...row };
+      else db[table].push({ ...row });
+    }
+    return { status: 201 };
+  }
+  if (method === 'PATCH') {
+    db[table] = db[table].map((r) => (match(r) ? { ...r, ...(body as object) } : r));
+    return { status: 204 };
+  }
+  if (method === 'DELETE') {
+    db[table] = db[table].filter((r) => !match(r));
+    return { status: 204 };
+  }
+  return { status: 405 };
 }
 
 /** What the AI "answered" — tests can assert on these exact strings. */
@@ -108,7 +152,7 @@ export interface MockLog {
 }
 
 /** Routes every request to the fake backend. Returns a log the test can assert on. */
-export async function mockBackend(page: Page): Promise<MockLog> {
+export async function mockBackend(page: Page, db: MockDb = newDb()): Promise<MockLog> {
   const log: MockLog = { aiActions: [], requests: [], unexpected: [], sentry: [] };
   await page.route('https://*.ingest.de.sentry.io/**', async (route) => {
     log.sentry.push(route.request().postData() ?? '');
@@ -125,10 +169,25 @@ export async function mockBackend(page: Page): Promise<MockLog> {
       });
 
     if (req.method() === 'OPTIONS') return reply(204);
-    if (url.pathname === '/auth/v1/signup' || url.pathname === '/auth/v1/token') return reply(200, session());
-    if (url.pathname === '/auth/v1/user') return reply(200, user);
+    const signedIn = (req.headers()['authorization'] ?? '').includes('e2e-email-token');
+    if (url.pathname === '/auth/v1/signup') return reply(200, session());
+    if (url.pathname === '/auth/v1/token') {
+      return reply(200, session(url.searchParams.get('grant_type') === 'refresh_token' && signedIn ? emailUser : user));
+    }
+    // email sign-in: the code is always OTP; adding an email to the guest keeps the same user
+    if (url.pathname === '/auth/v1/otp') return reply(200, {});
+    if (url.pathname === '/auth/v1/verify') {
+      const b = (req.postDataJSON() ?? {}) as Json;
+      return b.token === OTP && b.email === EMAIL
+        ? reply(200, session(emailUser))
+        : reply(403, { code: 'otp_expired', msg: 'Token has expired or is invalid' });
+    }
+    if (url.pathname === '/auth/v1/user') return reply(200, signedIn ? emailUser : user);
     if (url.pathname === '/auth/v1/logout') return reply(204);
-    if (url.pathname.startsWith('/rest/v1/')) return reply(req.method() === 'GET' ? 200 : 201, []);
+    if (url.pathname.startsWith('/rest/v1/')) {
+      const r = rest(db, req.method(), url, req.postDataJSON(), req.headers()['accept'] ?? '');
+      return reply(r.status, r.body);
+    }
     if (url.pathname === '/functions/v1/ai-coach') {
       const body = (req.postDataJSON() ?? {}) as Json;
       log.aiActions.push(String(body.action));

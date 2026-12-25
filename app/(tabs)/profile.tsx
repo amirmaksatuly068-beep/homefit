@@ -1,8 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useState, useSyncExternalStore } from 'react';
+import { Platform, Text, View } from 'react-native';
+import { REMINDER_TIMES } from '../../src/domain/reminders';
+import { installState, promptInstall, subscribeInstall } from '../../src/lib/pwa';
+import { Permission, reminderPermission, requestReminderPermission } from '../../src/lib/reminders';
 import { confirmAction, notify } from '../../src/lib/dialog';
 import { buildExport, deleteCloudAccount, exportFileName, fetchCloudData, saveJson } from '../../src/lib/privacy';
 import { Badge, Button, Card, Chip, H1, Label, P, Row, Screen, Section } from '../../src/components/ui';
@@ -11,7 +14,7 @@ import { GOAL_LABEL, HEALTH_LABEL, Lang, LANGS, LEVEL_LABEL, plural, t as tNow, 
 import { generatePlan } from '../../src/lib/ai';
 import { cloudEnabled } from '../../src/lib/supabase';
 import { useAppStore } from '../../src/store/useAppStore';
-import { colors } from '../../src/theme';
+import { colors, THEME_MODES } from '../../src/theme';
 
 export default function ProfileScreen() {
   const profile = useAppStore((s) => s.profile);
@@ -20,7 +23,22 @@ export default function ProfileScreen() {
   const setPlan = useAppStore((s) => s.setPlan);
   const { t, lang } = useT();
   const [busy, setBusy] = useState<'export' | 'delete' | 'plan' | null>(null);
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const reminders = useAppStore((s) => s.reminders);
+  const setReminders = useAppStore((s) => s.setReminders);
+  const [permission, setPermission] = useState<Permission>(() => reminderPermission());
+  const install = useSyncExternalStore(subscribeInstall, installState, installState);
   if (!profile) return null;
+
+  /** Напоминания включаются только с разрешения браузера/телефона на уведомления. */
+  const toggleReminders = async () => {
+    if (reminders.enabled) return setReminders({ ...reminders, enabled: false });
+    const p = await requestReminderPermission();
+    setPermission(p);
+    if (p === 'granted') setReminders({ ...reminders, enabled: true });
+    else notify(t('reminder.deniedTitle'), p === 'unsupported' ? t('reminder.unsupported') : t('reminder.blocked'));
+  };
 
   /** Сменить язык и предложить перестроить план, чтобы тексты тренировок тоже стали на новом языке. */
   const changeLang = (l: Lang) => {
@@ -120,6 +138,53 @@ export default function ProfileScreen() {
           </P>
         ) : null}
       </Section>
+
+      <Section title={t('theme.title')}>
+        <Row gap={8} style={{ flexWrap: 'wrap' }}>
+          {THEME_MODES.map((m) => (
+            <Chip key={m} label={t(`theme.${m}`)} selected={theme === m} onPress={() => setTheme(m)} />
+          ))}
+        </Row>
+      </Section>
+
+      <Section title={t('reminder.section')}>
+        <Card>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ color: colors.text, fontWeight: '700', flex: 1 }}>{t('reminder.toggle')}</Text>
+            <Chip label={reminders.enabled ? t('reminder.on') : t('reminder.off')} selected={reminders.enabled} onPress={toggleReminders} />
+          </Row>
+          {reminders.enabled ? (
+            <>
+              <Label style={{ marginTop: 14 }}>{t('reminder.time')}</Label>
+              <Row gap={8} style={{ flexWrap: 'wrap' }}>
+                {REMINDER_TIMES.map((time) => (
+                  <Chip key={time} label={time} selected={reminders.time === time} onPress={() => setReminders({ ...reminders, time })} />
+                ))}
+              </Row>
+            </>
+          ) : null}
+          <P muted style={{ marginTop: 10, fontSize: 13 }}>
+            {permission === 'denied'
+              ? t('reminder.blocked')
+              : permission === 'unsupported'
+                ? t('reminder.unsupported')
+                : Platform.OS === 'web'
+                  ? t('reminder.webHint')
+                  : t('reminder.appHint')}
+          </P>
+        </Card>
+      </Section>
+
+      {install !== 'unavailable' ? (
+        <Section title={t('pwa.title')}>
+          <Card>
+            <P muted>{install === 'installed' ? t('pwa.installed') : install === 'ios' ? t('pwa.ios') : t('pwa.text')}</P>
+            {install === 'available' ? (
+              <Button title={t('pwa.install')} icon="download-outline" style={{ marginTop: 12 }} onPress={() => void promptInstall()} />
+            ) : null}
+          </Card>
+        </Section>
+      ) : null}
 
       <Section title={t('profile.aiCloud')}>
         <Card>

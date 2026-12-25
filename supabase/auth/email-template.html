@@ -1,0 +1,27 @@
+<!-- Email for sign-in, confirmation and adding an email to a guest account (Supabase Auth templates).
+     Applied by the panel / tools; {{ .Token }} is the code, {{ .ConfirmationURL }} the link. -->
+<div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #11151c">
+  <h2 style="margin: 0 0 12px">HomeFit</h2>
+  <p>Твой код для входа / Your sign-in code:</p>
+  <p style="font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 8px 0 16px">{{ .Token }}</p>
+  <p>Введи его в приложении или нажми кнопку / Type it in the app or tap the button:</p>
+  <p>
+    <a
+      href="{{ .ConfirmationURL }}"
+      style="
+        display: inline-block;
+        background: #3f6b00;
+        color: #ffffff;
+        padding: 12px 20px;
+        border-radius: 10px;
+        text-decoration: none;
+        font-weight: bold;
+      "
+      >Войти в HomeFit / Sign in</a
+    >
+  </p>
+  <p style="color: #545e6f; font-size: 13px">
+    Код действует 1 час. Если ты не просил вход — просто удали это письмо.<br />
+    The code works for 1 hour. If you did not ask to sign in, just delete this email.
+  </p>
+</div>

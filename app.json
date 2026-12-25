@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "homefit",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#0B0D12",
     "icon": "./assets/icon.png",
     "web": {
@@ -41,7 +41,8 @@
         }
       ],
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      ["expo-notifications", { "color": "#C6FF3D" }]
     ]
   }
 }

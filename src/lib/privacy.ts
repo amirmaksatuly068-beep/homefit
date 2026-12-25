@@ -51,7 +51,7 @@ export async function fetchCloudData(): Promise<CloudData | null> {
     const userId = await ensureSession();
     if (!userId) return null;
     const [p, w, a] = await Promise.all([
-      supabase.from('profiles').select('data, updated_at').eq('user_id', userId).maybeSingle(),
+      supabase.from('profiles').select('data, templates, updated_at').eq('user_id', userId).maybeSingle(),
       supabase.from('workout_logs').select('id, data, created_at').eq('user_id', userId).order('created_at'),
       supabase.from('ai_logs').select('action, ok, request, response, created_at').eq('user_id', userId).order('created_at'),
     ]);

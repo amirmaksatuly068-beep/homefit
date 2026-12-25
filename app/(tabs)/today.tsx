@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { confirmAction } from '../../src/lib/dialog';
+import { shareWorkout } from '../../src/lib/shareLink';
 import { ExerciseList } from '../../src/components/ExerciseList';
 import { ProposalCard } from '../../src/components/coach';
 import { Badge, Button, Card, Chip, H1, H2, P, Row, Screen, Section } from '../../src/components/ui';
@@ -30,6 +31,8 @@ export default function Today() {
   const startTemplateToday = useAppStore((s) => s.startTemplateToday);
   const scheduleTemplate = useAppStore((s) => s.scheduleTemplate);
   const deleteTemplate = useAppStore((s) => s.deleteTemplate);
+  const pendingShare = useAppStore((s) => s.pendingShare);
+  const setPendingShare = useAppStore((s) => s.setPendingShare);
   const [scheduling, setScheduling] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -46,6 +49,13 @@ export default function Today() {
     setPlan(res.plan, res.note);
     setLoading(false);
   };
+
+  // Ссылку на чужую тренировку открыли до анкеты — показываем её теперь, когда анкета есть
+  useEffect(() => {
+    if (!profile || !pendingShare) return;
+    setPendingShare(null);
+    router.push(`/import?w=${pendingShare}`);
+  }, [profile, pendingShare, setPendingShare]);
 
   // Если запланированных тренировок больше нет — новая неделя.
   // Состояние меняем только в колбэке запроса; ref защищает от двойного запуска.
@@ -236,6 +246,7 @@ export default function Today() {
                   }}
                 />
                 <SmallIcon name="calendar-outline" label={t('today.toPlan')} onPress={() => setScheduling(tpl.id)} />
+                <SmallIcon name="share-social-outline" label={t('share.button')} onPress={() => shareWorkout(tpl)} />
                 <SmallIcon name="create-outline" label={t('today.edit')} onPress={() => router.push(`/builder?id=${tpl.id}`)} />
                 <SmallIcon
                   name="trash-outline"

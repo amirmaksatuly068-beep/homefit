@@ -4,6 +4,8 @@ import { Text, View } from 'react-native';
 import { Button, Card, Chip, H2, Input, Label, P, Row, Scale, Screen } from '../src/components/ui';
 import { getExercise } from '../src/domain/exercises';
 import { computeTotals } from '../src/domain/stats';
+import { newlyEarned } from '../src/domain/achievements';
+import { notify } from '../src/lib/dialog';
 import { Difficulty, WorkoutLog } from '../src/domain/types';
 import { DIFFICULTY_LABEL, Key, useT } from '../src/i18n';
 import { reviewWorkout } from '../src/lib/ai';
@@ -47,9 +49,15 @@ export default function Feedback() {
       comment: comment.trim(),
       ...totals,
     };
+    const before = useAppStore.getState();
     finishWorkout(log);
     pushLog(log);
     router.replace('/today');
+    const after = useAppStore.getState();
+    const earned = newlyEarned(before, after);
+    if (earned.length) {
+      notify(t('ach.newTitle'), earned.map((a) => `🏅 ${t(a.titleKey)} — ${t(a.textKey)}`).join('\n'));
+    }
     // ИИ-тренер разбирает отзыв в фоне и предлагает изменения (применяются только после «Применить»)
     const st = useAppStore.getState();
     if (st.profile) {

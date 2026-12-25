@@ -99,7 +99,9 @@ export default function Builder() {
 
   const save = () => {
     saveTemplate(build());
-    router.back();
+    // открыли конструктор прямой ссылкой — возвращаться некуда, идём на главную
+    if (router.canGoBack()) router.back();
+    else router.replace('/today');
   };
 
   const startNow = () => {
@@ -326,7 +328,7 @@ function Field({
             tap();
             set(value - step);
           }}
-          style={stepStyle}
+          style={stepStyle()}
         >
           <Ionicons name="remove" size={16} color={colors.text} />
         </Pressable>
@@ -344,7 +346,7 @@ function Field({
             tap();
             set(value + step);
           }}
-          style={stepStyle}
+          style={stepStyle()}
         >
           <Ionicons name="add" size={16} color={colors.text} />
         </Pressable>
@@ -353,11 +355,12 @@ function Field({
   );
 }
 
-const stepStyle = {
+// функция, а не константа: цвета читаются при отрисовке (светлая/тёмная тема)
+const stepStyle = () => ({
   width: 32,
   height: 32,
   borderRadius: radius.pill,
   backgroundColor: colors.cardAlt,
   alignItems: 'center' as const,
   justifyContent: 'center' as const,
-};
+});

@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 import { setMonitoringUser } from './monitoring';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -17,7 +18,9 @@ export const supabase: SupabaseClient | null =
           storage: AsyncStorage,
           autoRefreshToken: true,
           persistSession: true,
-          detectSessionInUrl: false,
+          // Сайт: вход по ссылке из письма возвращает на /account с токеном в адресе — его подхватывает клиент.
+          // В приложении на телефоне вместо ссылки вводят код из письма.
+          detectSessionInUrl: Platform.OS === 'web',
         },
       })
     : null;
@@ -38,4 +41,10 @@ export async function ensureSession(): Promise<string | null> {
 function track(id: string | null): string | null {
   void setMonitoringUser(id).catch(() => {});
   return id;
+}
+
+/** Where the sign-in link from the email leads (this site's account page). */
+export function authRedirectUrl(): string | undefined {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/account`;
+  return process.env.EXPO_PUBLIC_SITE_URL ? `${process.env.EXPO_PUBLIC_SITE_URL}/account` : undefined;
 }

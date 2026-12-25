@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Button, Chip, ChoiceCard, H1, Input, Label, P, ProgressBar, Row, Screen, Stepper } from '../src/components/ui';
 import { medicalDisclaimer } from '../src/domain/safety';
 import { Goal, HealthArea, Level, Profile } from '../src/domain/types';
 import { GOAL_LABEL, HEALTH_LABEL, LANGS, LEVEL_HINT, LEVEL_LABEL, useT } from '../src/i18n';
 import { generatePlan } from '../src/lib/ai';
-import { pushProfile } from '../src/lib/sync';
+import { cloudEnabled } from '../src/lib/supabase';
 import { useAppStore } from '../src/store/useAppStore';
 import { colors } from '../src/theme';
 
@@ -55,6 +55,7 @@ export default function Onboarding() {
   const [p, setP] = useState<Profile>(edit && existing ? existing : DEFAULT);
   const [agreed, setAgreed] = useState(!!(edit && existing));
   const [loading, setLoading] = useState(false);
+  const editing = !!(edit && existing);
   const update = (patch: Partial<Profile>) => setP((prev) => ({ ...prev, ...patch }));
   const eq = p.equipment;
   const setEq = (patch: Partial<Profile['equipment']>) => update({ equipment: { ...eq, ...patch } });
@@ -71,8 +72,7 @@ export default function Onboarding() {
   const finish = async () => {
     setLoading(true);
     const profile = { ...p, name: p.name.trim() };
-    setProfile(profile);
-    pushProfile(profile);
+    setProfile(profile); // в облако уходит автоматически (startAutoSync в app/_layout.tsx)
     const res = await generatePlan(profile, logs);
     setPlan(res.plan, res.note);
     setLoading(false);
@@ -121,6 +121,11 @@ export default function Onboarding() {
             autoFocus
             maxLength={30}
           />
+          {cloudEnabled && !editing ? (
+            <Pressable accessibilityRole="link" onPress={() => router.push('/account')} style={{ marginTop: 18, paddingVertical: 6 }}>
+              <Text style={{ color: colors.muted, textDecorationLine: 'underline' }}>{t('onb.haveAccount')}</Text>
+            </Pressable>
+          ) : null}
         </>
       )}
 

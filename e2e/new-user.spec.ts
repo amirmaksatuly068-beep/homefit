@@ -93,7 +93,10 @@ test('privacy: download my data, then delete the account', async ({ page }) => {
   expect(data.format).toBe('homefit-export-v1');
   expect(data.device.profile.name).toBe('E2E');
   expect(data.device.plan.length).toBeGreaterThan(0);
-  expect(data.cloud).toEqual({ profile: null, workoutLogs: [], aiLogs: [] });
+  // the questionnaire was saved to the (mock) cloud automatically, so the export contains it too
+  expect(data.cloud.profile.data.name).toBe('E2E');
+  expect(data.cloud.workoutLogs).toEqual([]);
+  expect(data.cloud.aiLogs).toEqual([]);
 
   await page.getByText('Удалить аккаунт и все данные').click();
   await expect(page.getByText('Добро пожаловать в HomeFit')).toBeVisible();

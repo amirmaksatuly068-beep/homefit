@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../i18n/core';
-import { colors, radius, space } from '../theme';
+import { colors, getThemeVersion, radius, space } from '../theme';
 
 export function tap() {
   Haptics.selectionAsync().catch(() => {});
@@ -364,60 +364,73 @@ export function Section({ title, children, right }: { title: string; children: R
   );
 }
 
-export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  scroll: { padding: space(5), paddingBottom: space(10) },
-  footer: { padding: space(4), borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
-  h1: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
-  h2: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  h3: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  p: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  label: { color: colors.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 },
-  small: { color: colors.muted, fontSize: 12 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space(4), borderWidth: 1, borderColor: colors.border },
-  btn: { height: 54, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  btnText: { fontSize: 16, fontWeight: '700' },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
+const makeStyles = () =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.bg },
+    scroll: { padding: space(5), paddingBottom: space(10) },
+    footer: { padding: space(4), borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
+    h1: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
+    h2: { color: colors.text, fontSize: 20, fontWeight: '700' },
+    h3: { color: colors.text, fontSize: 17, fontWeight: '700' },
+    p: { color: colors.text, fontSize: 15, lineHeight: 21 },
+    label: { color: colors.muted, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 },
+    small: { color: colors.muted, fontSize: 12 },
+    card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space(4), borderWidth: 1, borderColor: colors.border },
+    btn: { height: 54, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+    btnText: { fontSize: 16, fontWeight: '700' },
+    chip: {
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    stepBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.cardAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepValue: { color: colors.text, fontSize: 22, fontWeight: '800', minWidth: 60, textAlign: 'center' },
+    scaleItem: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scaleText: { color: colors.text, fontSize: 16, fontWeight: '700' },
+    input: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      color: colors.text,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 16,
+    },
+    badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1, alignSelf: 'flex-start' },
+    badgeText: { fontSize: 12, fontWeight: '700' },
+    progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.cardAlt, overflow: 'hidden' },
+    progressFill: { height: '100%', borderRadius: 4 },
+  });
+
+type Styles = ReturnType<typeof makeStyles>;
+let built: { version: number; styles: Styles } | null = null;
+
+/** Styles for the current theme: rebuilt after a theme switch (colors are read when they are built). */
+export const styles = new Proxy({} as Styles, {
+  get(_, key: string) {
+    const v = getThemeVersion();
+    if (!built || built.version !== v) built = { version: v, styles: makeStyles() };
+    return built.styles[key as keyof Styles];
   },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  stepBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.cardAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepValue: { color: colors.text, fontSize: 22, fontWeight: '800', minWidth: 60, textAlign: 'center' },
-  scaleItem: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scaleText: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    color: colors.text,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-  },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.cardAlt, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 4 },
 });
