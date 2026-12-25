@@ -59,6 +59,8 @@ const serverError = (status: number) => ({
 
 beforeEach(() => {
   mockInvoke.mockReset();
+  // The store picks the language from the machine's locale (English on CI): pin Russian
+  setLang('ru');
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
