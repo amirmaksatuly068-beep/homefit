@@ -3,6 +3,7 @@
  * onboarding → AI plan → custom workout with an unsuitable exercise (warning + consent)
  * → "Adapt for me" → coach chat with a plan proposal.
  */
+import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { AI_TEXT, mockBackend } from './mock-backend';
 
@@ -31,6 +32,10 @@ async function onboard(page: Page) {
 test('new user: onboarding, AI plan, custom workout, technique, chat', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // anything blocked by the Content-Security-Policy from public/_headers shows up here
+  page.on('console', (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) errors.push(`CSP: ${m.text()}`);
+  });
   const dialogs: string[] = [];
   page.on('dialog', (d) => {
     dialogs.push(d.message());
@@ -73,6 +78,29 @@ test('new user: onboarding, AI plan, custom workout, technique, chat', async ({ 
   expect(backend.aiActions).toEqual(expect.arrayContaining(['plan', 'technique', 'chat']));
   expect(backend.unexpected).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('privacy: download my data, then delete the account', async ({ page }) => {
+  const backend = await mockBackend(page);
+  page.on('dialog', (d) => void d.accept());
+  await onboard(page);
+  await page.goto('/profile');
+
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByText('Скачать мои данные (JSON)').click()]);
+  expect(download.suggestedFilename()).toMatch(/^homefit-data-\d{4}-\d{2}-\d{2}\.json$/);
+  const file = await download.path();
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  expect(data.format).toBe('homefit-export-v1');
+  expect(data.device.profile.name).toBe('E2E');
+  expect(data.device.plan.length).toBeGreaterThan(0);
+  expect(data.cloud).toEqual({ profile: null, workoutLogs: [], aiLogs: [] });
+
+  await page.getByText('Удалить аккаунт и все данные').click();
+  await expect(page.getByText('Добро пожаловать в HomeFit')).toBeVisible();
+  expect(backend.aiActions).toContain('delete_account');
+  // nothing is left on the device
+  await page.goto('/today');
+  await expect(page.getByText('Добро пожаловать в HomeFit')).toBeVisible();
 });
 
 test('a deep link opened by a new user leads to onboarding, not a blank screen', async ({ page }) => {

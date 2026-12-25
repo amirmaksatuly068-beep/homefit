@@ -61,12 +61,12 @@ describe('filtering AI output', () => {
 });
 
 describe('chat payload', () => {
-  it('keeps the last 20 messages, two roles and 2000 chars', () => {
+  it('keeps the last 20 messages, two roles and 1500 chars', () => {
     const msgs = Array.from({ length: 25 }, (_, i) => ({ role: i % 2 ? 'coach' : 'system', text: 'x'.repeat(3000) }));
     const out = sanitizeMessages(msgs)!;
     expect(out).toHaveLength(20);
     expect(new Set(out.map((m) => m.role))).toEqual(new Set(['user', 'coach']));
-    expect(out[0].text).toHaveLength(2000);
+    expect(out[0].text).toHaveLength(1500);
     expect(sanitizeMessages('nope')).toBeUndefined();
   });
 

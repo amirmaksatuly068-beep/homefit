@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { confirmAction } from '../../src/lib/dialog';
+import { confirmAction, notify } from '../../src/lib/dialog';
+import { buildExport, deleteCloudAccount, exportFileName, fetchCloudData, saveJson } from '../../src/lib/privacy';
 import { Badge, Button, Card, H1, Label, P, Row, Screen, Section } from '../../src/components/ui';
 import { MEDICAL_DISCLAIMER } from '../../src/domain/safety';
 import { GOAL_LABEL, HEALTH_LABEL, LEVEL_LABEL } from '../../src/i18n/ru';
@@ -15,7 +16,37 @@ import { colors } from '../../src/theme';
 export default function ProfileScreen() {
   const profile = useAppStore((s) => s.profile);
   const resetAll = useAppStore((s) => s.resetAll);
+  const [busy, setBusy] = useState<'export' | 'delete' | null>(null);
   if (!profile) return null;
+
+  const exportData = async () => {
+    setBusy('export');
+    const cloud = cloudEnabled ? await fetchCloudData() : null;
+    await saveJson(exportFileName(), buildExport(useAppStore.getState() as unknown as Record<string, unknown>, cloud)).catch(() =>
+      notify('Не получилось', 'Не удалось сохранить файл. Попробуй ещё раз.'),
+    );
+    setBusy(null);
+  };
+
+  const deleteEverything = () =>
+    confirmAction(
+      'Удалить аккаунт и все данные?',
+      cloudEnabled
+        ? 'Анкета, тренировки, переписка с тренером и журнал ИИ будут удалены с этого устройства и с сервера. Отменить нельзя. Совет: сначала скачай свои данные.'
+        : 'Анкета, план и история будут удалены с этого устройства. Отменить нельзя.',
+      'Удалить навсегда',
+      async () => {
+        setBusy('delete');
+        const r = await deleteCloudAccount();
+        setBusy(null);
+        if (r === 'failed') {
+          notify('Не удалось удалить', 'Сервер сейчас недоступен. Данные не тронуты — попробуй позже, когда будет интернет.');
+          return;
+        }
+        resetAll();
+        router.replace('/onboarding');
+      },
+    );
   const eq = profile.equipment;
   const eqText = [
     eq.kettlebells.length ? `Гири: ${[...eq.kettlebells].sort((a, b) => a - b).join(', ')} кг` : null,
@@ -78,22 +109,39 @@ export default function ProfileScreen() {
         </Card>
       </Section>
 
+      <Section title="Мои данные">
+        <Card>
+          <P muted>
+            {cloudEnabled
+              ? 'Данные хранятся на этом устройстве и на сервере HomeFit (Supabase). Видишь их только ты. Тренеру ИИ (Google Gemini) отправляются анкета без имени, история и сообщения чата.'
+              : 'Все данные хранятся только на этом устройстве.'}
+          </P>
+          <Button
+            title="Скачать мои данные (JSON)"
+            variant="secondary"
+            icon="download-outline"
+            style={{ marginTop: 12 }}
+            loading={busy === 'export'}
+            disabled={busy !== null}
+            onPress={exportData}
+          />
+          <Button
+            title="Удалить аккаунт и все данные"
+            variant="ghost"
+            icon="trash-outline"
+            style={{ marginTop: 8 }}
+            loading={busy === 'delete'}
+            disabled={busy !== null}
+            onPress={deleteEverything}
+          />
+        </Card>
+      </Section>
+
       <Section title="Важно">
         <P muted>{MEDICAL_DISCLAIMER}</P>
       </Section>
 
       <View style={{ marginTop: 24 }}>
-        <Button
-          title="Сбросить все данные"
-          variant="ghost"
-          icon="trash-outline"
-          onPress={() =>
-            confirmAction('Сбросить всё?', 'Профиль, план и история будут удалены с этого устройства.', 'Удалить', () => {
-              resetAll();
-              router.replace('/onboarding');
-            })
-          }
-        />
         <P muted style={{ textAlign: 'center', marginTop: 16, fontSize: 12 }}>
           HomeFit v{Constants.expoConfig?.version ?? '1.0.0'}
         </P>

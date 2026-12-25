@@ -1,0 +1,54 @@
+# Privacy: what HomeFit stores and where
+
+_Русская версия: [privacy.ru.md](privacy.ru.md)_
+
+HomeFit has **no ads, no analytics, no trackers and no cookies**. Data is used only to build and adapt your workouts.
+
+## 1. On your device
+
+Stored in the browser's local storage (web) or the app storage (phone):
+
+- questionnaire: name, level, goals, age, weight, height, equipment, health limits and notes, mini-test results;
+- workout plan, finished workouts (sets, reps, weights, RPE, comments), daily check-ins (sleep, energy, stress, soreness, pain);
+- chat with the coach, plan proposals, your own workout templates, technique variants.
+
+Without a cloud connection, nothing leaves the device.
+
+## 2. On the HomeFit server (Supabase)
+
+When the AI coach is enabled, you get an **anonymous account** automatically (no email needed).
+
+| Table          | What                                                                                       | Who can see it                        |
+| -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `profiles`     | your questionnaire                                                                         | only you (Row Level Security)         |
+| `workout_logs` | finished workouts                                                                          | only you                              |
+| `ai_logs`      | requests to the AI coach and its answers (used for daily limits and to debug problems)     | you (read only) and the project owner |
+| `video_cache`  | YouTube search results per exercise, no personal data                                      | server only                           |
+| auth           | anonymous user id; email and a hashed password only if you choose «save progress to email» | Supabase Auth                         |
+
+## 3. Sent to third parties
+
+| Service               | What is sent                                                                                                                                              | Why                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| **Google Gemini API** | level, goals, age, weight, height, equipment, health limits/notes, recent workout summaries, today's check-in, chat messages. **Not** your name or email. | to generate the plan and answers |
+| **YouTube Data API**  | only the exercise name (e.g. "kettlebell swing technique"), from the server                                                                               | technique videos                 |
+| **Netlify** (hosting) | standard web request data (IP address, browser) in server logs                                                                                            | to serve the website             |
+
+The project uses the free Gemini API tier. Under Google's terms for unpaid services, Google may use submitted content
+to improve its products and human reviewers may read it. **Do not write anything in the chat that you would not want others to read**
+(full name, address, medical documents).
+
+## 4. Your rights and controls
+
+- **Download my data** — Profile → My data → «Скачать мои данные (JSON)»: everything from the device and the server.
+- **Delete account and all data** — Profile → My data: removes the server account; profile, workouts and the AI journal
+  are deleted with it (database `on delete cascade`), then local data is cleared. This cannot be undone.
+- Without internet, deletion is refused (so that nothing stays on the server by mistake); try again online.
+
+## 5. Retention
+
+Data is kept until you delete it. Automatic 30-day cleanup of the AI journal is planned.
+
+## 6. Health disclaimer
+
+HomeFit is not a medical service. Health information is used only to choose safer exercises.

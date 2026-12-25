@@ -91,6 +91,8 @@ function aiCoach(body: Json): Json {
       return { message: 'E2E: хорошая работа.', changes: [] };
     case 'videos':
       return { videos: [] };
+    case 'delete_account':
+      return body.confirm === 'DELETE' ? { deleted: true } : { error: 'confirm required' };
     default:
       return { workout: null };
   }
@@ -117,6 +119,7 @@ export async function mockBackend(page: Page): Promise<MockLog> {
     if (req.method() === 'OPTIONS') return reply(204);
     if (url.pathname === '/auth/v1/signup' || url.pathname === '/auth/v1/token') return reply(200, session());
     if (url.pathname === '/auth/v1/user') return reply(200, user);
+    if (url.pathname === '/auth/v1/logout') return reply(204);
     if (url.pathname.startsWith('/rest/v1/')) return reply(req.method() === 'GET' ? 200 : 201, []);
     if (url.pathname === '/functions/v1/ai-coach') {
       const body = (req.postDataJSON() ?? {}) as Json;

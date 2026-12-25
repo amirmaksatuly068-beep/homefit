@@ -11,6 +11,9 @@ test('live site: a new user gets an AI plan and an AI technique variant', async 
   page.on('response', (r) => {
     if (r.status() >= 400 && !r.url().includes('youtube')) failed.push(`${r.status()} ${r.url()}`);
   });
+  page.on('console', (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) failed.push(`CSP: ${m.text()}`);
+  });
   const btn = (t: string) => page.getByText(t, { exact: true });
 
   await page.goto('/');

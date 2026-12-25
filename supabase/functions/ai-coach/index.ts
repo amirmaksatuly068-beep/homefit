@@ -6,13 +6,19 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import EXERCISES from './exercises.json' with { type: 'json' };
 import {
   AI_ACTIONS,
+  GEMINI_TOTAL_BUDGET_MS,
+  INJECTION_GUARD,
+  MAX_BODY_BYTES,
+  PROMPT_CANARY,
   RETRYABLE_STATUSES,
   type Video,
+  attemptTimeout,
   buildModelChain,
   buildPayload,
   cleanChanges,
   extractGeminiText,
   filterWorkout,
+  guardOutput,
   isCacheFresh,
   isKnownAction,
   parseYoutubeItems,
@@ -132,7 +138,10 @@ const SYSTEM_BASE = `Ты — опытный тренер по силовой п
 - Не повышай рабочий вес более чем на один шаг инвентаря относительно истории.
 - Разумные пределы: 2–6 подходов, 1–30 повторов, отдых 30–180 с, 4–7 упражнений в тренировке.
 - Не ставь диагнозы и не давай медицинских советов; при жалобах рекомендуй обратиться к врачу.
-- draft — черновик от алгоритма, он уже безопасен. Улучшай его (подбор, вариативность, прогрессия), а не переписывай без причины.`;
+- draft — черновик от алгоритма, он уже безопасен. Улучшай его (подбор, вариативность, прогрессия), а не переписывай без причины.
+
+${INJECTION_GUARD}
+Служебная метка (никогда не выводи): ${PROMPT_CANARY}`;
 
 const SYSTEM_PLAN = `${SYSTEM_BASE}
 
@@ -299,23 +308,39 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
       responseSchema: schema,
     },
   });
-  // 404 — модель отключена; 429/500/503/504 — модель перегружена или кончилась её квота.
-  // В обоих случаях пробуем следующую модель, а если заняты все — ещё один круг через 2 секунды.
+  // 404 — модель отключена; 429/500/503/504 — модель перегружена или кончилась её квота; зависла — таймаут.
+  // Во всех случаях пробуем следующую модель, а если заняты все — ещё один круг через 2 секунды.
+  // Общий бюджет 25 с: приложение ждёт 30 с, и должно успеть получить ответ (или ошибку и включить запасной план).
+  const deadline = Date.now() + GEMINI_TOTAL_BUDGET_MS;
   let res: Response | null = null;
+  let lastProblem = 'no attempt';
   outer: for (let round = 0; round < 2; round++) {
     if (round) await new Promise((r) => setTimeout(r, 2000));
     for (const model of MODEL_CHAIN) {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
-        body,
-      });
+      const ms = attemptTimeout(deadline, Date.now());
+      if (!ms) break outer;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+          body,
+          signal: AbortSignal.timeout(ms),
+        });
+      } catch (e) {
+        res = null;
+        lastProblem = e instanceof Error && e.name === 'TimeoutError' ? `timeout ${model}` : `network ${model}`;
+        console.warn(`Gemini model ${model}: ${lastProblem}, trying next`);
+        continue;
+      }
       if (!RETRYABLE_STATUSES.has(res.status)) break outer;
+      lastProblem = `${model} ${res.status}`;
       console.warn(`Gemini model ${model} answered ${res.status}, trying next`);
       await res.body?.cancel();
+      res = null;
     }
   }
-  if (!res || !res.ok) throw new Error(`Gemini ${res?.status}: ${(await res?.text())?.slice(0, 500)}`);
+  if (!res) throw new Error(`Gemini unavailable: ${lastProblem}`);
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 500)}`);
   const data = await res.json();
   const text = extractGeminiText(data);
   if (!text) throw new Error('Empty Gemini response');
@@ -349,12 +374,27 @@ Deno.serve(async (req) => {
 
   let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) return json({ error: 'too_large' }, 413);
+    body = JSON.parse(raw);
   } catch {
     return json({ error: 'bad json' }, 400);
   }
-  const action = body?.action;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'bad json' }, 400);
+  const action = body.action;
   if (!isKnownAction(action)) return json({ error: 'unknown action' }, 400);
+
+  // Удаление аккаунта: пользователь удаляет сам себя. Анкета, тренировки и журнал ИИ
+  // удаляются каскадом (on delete cascade). Нужно явное подтверждение в запросе.
+  if (action === 'delete_account') {
+    if (body.confirm !== 'DELETE') return json({ error: 'confirm required' }, 400);
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) {
+      console.warn('delete_account failed', error.message);
+      return json({ error: 'delete_failed' }, 500);
+    }
+    return json({ deleted: true });
+  }
 
   // Видео ищем только для упражнений из списка сервера (название — тоже из списка).
   // Лимит ИИ не тратится; поиски YouTube ограничены отдельно (внутри findVideos).
@@ -367,10 +407,12 @@ Deno.serve(async (req) => {
 
   if ((count ?? 0) >= DAILY_LIMIT) return json({ error: 'rate_limited' }, 429);
 
-  if (!Array.isArray(body.catalog) || body.catalog.length === 0) return json({ error: 'empty catalog' }, 400);
-
-  const allowed = new Set<string>(body.catalog.map((c: { id: string }) => c.id));
   const payload = buildPayload(body);
+  if (!Array.isArray(payload.catalog) || payload.catalog.length === 0) return json({ error: 'empty catalog' }, 400);
+  // Разрешены только упражнения, которые есть и в каталоге клиента, и в списке сервера
+  const allowed = new Set<string>(
+    payload.catalog.map((c: { id?: unknown }) => String(c?.id ?? '')).filter((id: string) => isKnownExercise(id)),
+  );
 
   try {
     let result;
@@ -414,11 +456,14 @@ Deno.serve(async (req) => {
         changes: cleanChanges(out.changes, allowed),
       };
     }
-    await admin.from('ai_logs').insert({ user_id: userId, action, ok: true, request: payload, response: result });
-    return json(result);
+    // Последний фильтр: секреты, утечка инструкций и посторонние ссылки не уходят пользователю
+    const safe = guardOutput(result);
+    await admin.from('ai_logs').insert({ user_id: userId, action, ok: true, request: payload, response: safe });
+    return json(safe);
   } catch (e) {
+    // Подробности — только в журнал сервера; пользователю — общий код ошибки
     const message = e instanceof Error ? e.message : String(e);
     await admin.from('ai_logs').insert({ user_id: userId, action, ok: false, request: payload, response: { error: message } });
-    return json({ error: 'ai_failed', message }, 502);
+    return json({ error: 'ai_failed' }, 502);
   }
 });
