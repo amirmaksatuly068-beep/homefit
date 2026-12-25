@@ -5,6 +5,17 @@ import { useAppStore } from '../src/store/useAppStore';
 import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '../src/theme';
+import { initMonitoring, setMonitoringUser } from '../src/lib/monitoring';
+import { supabase } from '../src/lib/supabase';
+
+// Ошибки сайта уходят в Sentry (если задан EXPO_PUBLIC_SENTRY_DSN), без личных данных — см. src/lib/monitoring.ts.
+// Анонимный id берём из уже сохранённой сессии (без запроса к серверу и без создания нового аккаунта).
+void initMonitoring().then(() =>
+  supabase?.auth
+    .getSession()
+    .then(({ data }) => data.session && setMonitoringUser(data.session.user.id))
+    .catch(() => {}),
+);
 
 export default function RootLayout() {
   const hydrated = useAppStore((s) => s.hydrated);

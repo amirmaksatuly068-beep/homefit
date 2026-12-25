@@ -407,6 +407,7 @@ const actions = {
       youtube: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
       youtubeKeys: 'https://console.cloud.google.com/apis/credentials',
       netlify: 'https://app.netlify.com/drop',
+      sentry: 'https://sentry.io/signup/',
     };
     if (!urls[what]) throw new HumanError('Неизвестная ссылка');
     openExternal(urls[what]);
@@ -657,6 +658,63 @@ const actions = {
           injectionTest: { passed: true, reply: attack.reply },
         },
       };
+    });
+  },
+
+  /**
+   * Подключение Sentry: проверяет DSN тестовым событием, затем сохраняет его в .env (сайт), в секреты Supabase
+   * (сервер ИИ, с перезагрузкой функции) и в переменные GitHub (сборка сайта), и запускает публикацию сайта.
+   * DSN — публичный адрес для отправки ошибок (он и так виден в коде сайта), не секретный ключ.
+   */
+  async saveSentry({ dsn }) {
+    dsn = String(dsn ?? '').trim();
+    const m = dsn.match(/^https:\/\/([0-9a-f]{32})@(o\d+\.ingest(?:\.(?:us|de))?\.sentry\.io)\/(\d+)$/);
+    if (!m)
+      throw new HumanError(
+        'Это не похоже на DSN. Скопируй строку целиком: она начинается с https:// и заканчивается на .sentry.io/цифры (Settings → Client Keys (DSN)).',
+      );
+    const [, key, host, project] = m;
+    return startJob('Подключение Sentry', async (log) => {
+      log('1/4 Отправляю тестовое событие в Sentry…');
+      const eventId = randomBytes(16).toString('hex');
+      const event = {
+        event_id: eventId,
+        timestamp: Date.now() / 1000,
+        platform: 'javascript',
+        level: 'info',
+        environment: 'production',
+        message: 'HomeFit: Sentry подключён (тестовое событие из Пульта)',
+        tags: { source: 'control-panel' },
+      };
+      const envelope = [
+        JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString() }),
+        JSON.stringify({ type: 'event' }),
+        JSON.stringify(event),
+      ].join('\n');
+      const r = await fetchRetry(`https://${host}/api/${project}/envelope/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-sentry-envelope',
+          'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${key}, sentry_client=homefit-panel/1.0`,
+        },
+        body: envelope,
+      });
+      if (!r.ok)
+        throw new HumanError('Sentry не принял этот DSN. Проверь, что скопировал его из нужного проекта полностью.', await r.text());
+      log('2/4 Сохраняю для сайта (.env)…');
+      writeEnv({ EXPO_PUBLIC_SENTRY_DSN: dsn });
+      log('3/4 Сохраняю на сервере ИИ и перезагружаю его…');
+      await setSecrets({ SENTRY_DSN: dsn }, log);
+      const ref = requireProject();
+      const d = await supa(`functions deploy ai-coach --project-ref ${ref} --use-api`, log, 600000);
+      if (d.code !== 0) throw new HumanError('Сервер ИИ не перезагрузился. Нажми «⚡ Включить ИИ-тренера», потом повтори.');
+      log('4/4 Передаю GitHub и запускаю публикацию сайта…');
+      const repo = 'amirmaksatuly068-beep/homefit';
+      const v = await run(`gh variable set EXPO_PUBLIC_SENTRY_DSN --repo ${repo} --body "${dsn}"`, log);
+      if (v.code !== 0) throw new HumanError('Сервер подключён, но GitHub не принял настройку. Покажи журнал Claude.');
+      await run(`gh workflow run deploy-site.yml --repo ${repo}`, log);
+      saveState({ sentryOn: true });
+      return 'Sentry подключён ✅ Тестовое событие уже видно в Sentry (Issues). Сайт обновится через 2–3 минуты.';
     });
   },
 

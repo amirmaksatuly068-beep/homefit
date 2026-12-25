@@ -130,6 +130,33 @@ export function cleanChanges(changes: unknown, allowed: Set<string>) {
   });
 }
 
+/**
+ * Sentry event from the server: only the error (type, message, stack), tags, the anonymous user id
+ * and runtime info. Request bodies, breadcrumbs and extra data never leave the server.
+ */
+export function scrubServerEvent(event: any): any {
+  const exceptions = (event?.exception?.values ?? []).slice(0, 3).map((x: any) => ({
+    type: x?.type,
+    value: typeof x?.value === 'string' ? guardText(x.value).slice(0, 500) : x?.value,
+    stacktrace: x?.stacktrace,
+    mechanism: x?.mechanism,
+  }));
+  return {
+    event_id: event?.event_id,
+    timestamp: event?.timestamp,
+    platform: event?.platform,
+    level: event?.level,
+    environment: event?.environment,
+    release: event?.release,
+    sdk: event?.sdk,
+    message: typeof event?.message === 'string' ? guardText(event.message).slice(0, 500) : undefined,
+    exception: exceptions.length ? { values: exceptions } : undefined,
+    tags: event?.tags,
+    user: event?.user?.id ? { id: String(event.user.id) } : undefined,
+    contexts: { runtime: event?.contexts?.runtime, os: event?.contexts?.os },
+  };
+}
+
 /** Chat history sent to the model: last 20 messages, two roles only, limited length, no hidden characters. */
 export function sanitizeMessages(messages: unknown): { role: 'user' | 'coach'; text: string }[] | undefined {
   if (!Array.isArray(messages)) return undefined;

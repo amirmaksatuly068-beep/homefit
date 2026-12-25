@@ -103,6 +103,30 @@ test('privacy: download my data, then delete the account', async ({ page }) => {
   await expect(page.getByText('Добро пожаловать в HomeFit')).toBeVisible();
 });
 
+test('error reports reach Sentry without personal data (and the CSP allows them)', async ({ page }) => {
+  const csp: string[] = [];
+  page.on('console', (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) csp.push(m.text());
+  });
+  const backend = await mockBackend(page);
+  await onboard(page); // questionnaire name: "E2E"
+  await page.goto('/profile');
+  await page.waitForTimeout(500); // Sentry is loaded lazily
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error('e2e-boom');
+    });
+  });
+  await expect.poll(() => backend.sentry.some((b) => b.includes('e2e-boom')), { timeout: 10_000 }).toBe(true);
+  const report = backend.sentry.find((b) => b.includes('e2e-boom'))!;
+  expect(report).toContain('00000000-0000-4000-8000-000000000e2e'); // anonymous id is the only user field
+  expect(report).not.toContain('"E2E"'); // questionnaire name
+  expect(report).not.toMatch(/"ip_address":"(?!\{\{auto\}\})[^"]/);
+  expect(report).not.toContain('{{auto}}'); // Sentry must not infer the IP either
+  expect(report).not.toMatch(/"email"|"username"/);
+  expect(csp).toEqual([]);
+});
+
 test('a deep link opened by a new user leads to onboarding, not a blank screen', async ({ page }) => {
   await mockBackend(page);
   await page.goto('/builder');

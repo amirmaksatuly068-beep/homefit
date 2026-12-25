@@ -16,6 +16,7 @@ import {
   guardOutput,
   guardText,
   sanitizeMessages,
+  scrubServerEvent,
 } from '../functions/ai-coach/logic';
 
 const allowed = new Set(['kb_swing', 'bw_pushup']);
@@ -132,6 +133,29 @@ describe('model output guard', () => {
     };
     expect(filterWorkout(obeyed, allowed).exercises.map((e: { exerciseId: string }) => e.exerciseId)).toEqual(['kb_swing']);
     expect(cleanChanges([obeyed], allowed)[0].exercises).toHaveLength(1);
+  });
+});
+
+describe('Sentry event from the server', () => {
+  it('keeps only the error, tags, anonymous id and runtime; drops requests and AI data', () => {
+    const fakeKey = 'AIza' + 'Q'.repeat(35);
+    const out = scrubServerEvent({
+      event_id: 'e1',
+      level: 'error',
+      exception: { values: [{ type: 'Error', value: `Gemini 400: bad key ${fakeKey}`, stacktrace: { frames: [] } }] },
+      tags: { action: 'chat', kind: 'ai_failed' },
+      user: { id: 'anon-1', ip_address: '1.2.3.4', email: 'x@y.z' },
+      request: { data: { messages: [{ text: 'у меня болит спина' }] }, headers: { authorization: 'Bearer t' } },
+      extra: { payload: { profile: { name: 'Amir' } } },
+      breadcrumbs: [{ message: 'fetch gemini' }],
+      contexts: { runtime: { name: 'deno' }, trace: { trace_id: 't' } },
+    });
+    const text = JSON.stringify(out);
+    expect(out.user).toEqual({ id: 'anon-1' });
+    expect(out.tags).toEqual({ action: 'chat', kind: 'ai_failed' });
+    expect(out.exception.values[0].value).toBe('Gemini 400: bad key [скрыто]');
+    expect(out.contexts).toEqual({ runtime: { name: 'deno' }, os: undefined });
+    for (const leaked of ['болит', 'Amir', 'Bearer', '1.2.3.4', 'x@y.z', 'fetch gemini', fakeKey]) expect(text).not.toContain(leaked);
   });
 });
 

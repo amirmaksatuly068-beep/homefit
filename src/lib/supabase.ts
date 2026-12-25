@@ -1,6 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { setMonitoringUser } from './monitoring';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -27,8 +28,14 @@ export const cloudEnabled = supabase != null;
 export async function ensureSession(): Promise<string | null> {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
-  if (data.session) return data.session.user.id;
+  if (data.session) return track(data.session.user.id);
   const { data: anon, error } = await supabase.auth.signInAnonymously();
   if (error) return null;
-  return anon.user?.id ?? null;
+  return track(anon.user?.id ?? null);
+}
+
+/** Ошибки в Sentry привязываются только к анонимному id (без почты и имени). */
+function track(id: string | null): string | null {
+  void setMonitoringUser(id).catch(() => {});
+  return id;
 }

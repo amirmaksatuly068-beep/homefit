@@ -474,6 +474,27 @@
         <div class="out" id="outC6"></div>
       </section>
 
+      <section class="card" id="c8">
+        <div class="head">
+          <div class="num">🚨</div>
+          <h3>Мониторинг ошибок (Sentry)</h3>
+        </div>
+        <p class="muted small">
+          Sentry сообщает об ошибках на сайте и в сервере ИИ. Имя, анкета, чат, данные о здоровье и IP-адрес туда не отправляются — только
+          текст ошибки, экран и анонимный номер пользователя.
+        </p>
+        <ol class="muted small">
+          <li>Нажми «Открыть Sentry» → <b>Continue with GitHub</b>. При выборе места хранения данных выбери <b>European Union</b>.</li>
+          <li>Создай проект: платформа <b>React</b>, название <b>homefit</b>. Шаги с установкой пропусти — Claude уже всё сделал.</li>
+          <li>В проекте: <b>Settings → Security &amp; Privacy</b> → включи <b>Prevent Storing of IP Addresses</b>.</li>
+          <li><b>Settings → Client Keys (DSN)</b> → скопируй DSN и вставь сюда.</li>
+        </ol>
+        <div class="row"><button id="openSentry">🌐 Открыть Sentry</button></div>
+        <div class="row"><input id="sentryDsn" placeholder="https://…@o….ingest.de.sentry.io/…" style="flex: 1" /></div>
+        <div class="row"><button class="primary" id="saveSentry">🚨 Подключить Sentry</button></div>
+        <div class="out" id="outC8"></div>
+      </section>
+
       <section class="card" id="c7">
         <div class="head">
           <div class="num">🛡</div>
@@ -732,6 +753,15 @@
         act(e.target, 'githubPush', { message }, 'outC6');
       };
       $('testRls').onclick = (e) => act(e.target, 'testRls', {}, 'outC7');
+      $('openSentry').onclick = () => api('open', { what: 'sentry' }).catch((e) => alert(e.message));
+      $('saveSentry').onclick = (e) => {
+        const dsn = $('sentryDsn').value.trim();
+        if (!dsn) {
+          alert('Вставь DSN из Sentry (Ctrl+V).');
+          return;
+        }
+        act(e.target, 'saveSentry', { dsn }, 'outC8');
+      };
       $('rollback').onclick = (e) => {
         if (
           confirm(

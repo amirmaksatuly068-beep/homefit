@@ -2,6 +2,7 @@
 // Секреты: GEMINI_API_KEY (обязательно), GEMINI_MODEL (необязательно).
 // SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY задаются платформой автоматически.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import * as Sentry from 'npm:@sentry/deno@11.29.0';
 // Список упражнений сервера (id → название). Названия берём отсюда, а не из запроса.
 import EXERCISES from './exercises.json' with { type: 'json' };
 import {
@@ -24,8 +25,46 @@ import {
   parseYoutubeItems,
   pickSwap,
   pickVideoIds,
+  scrubServerEvent,
   techniqueVideoQuery,
 } from './logic.ts';
+
+// ───────────── Мониторинг ошибок (Sentry) ─────────────
+// Включается секретом SENTRY_DSN. Уходят только текст ошибки, действие и анонимный id — без запросов и ответов ИИ.
+const SENTRY_DSN = Deno.env.get('SENTRY_DSN') ?? '';
+if (SENTRY_DSN) {
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    environment: 'production',
+    defaultIntegrations: false,
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      genAI: { inputs: false, outputs: false },
+      stackFrameVariables: false,
+      databaseQueryData: false,
+    },
+    tracesSampleRate: 0,
+    beforeSend: (event) => scrubServerEvent(event),
+  });
+}
+
+async function reportError(error: unknown, tags: Record<string, string>, userId?: string) {
+  if (!SENTRY_DSN) return;
+  try {
+    Sentry.withScope((scope) => {
+      scope.setTags(tags);
+      if (userId) scope.setUser({ id: userId });
+      Sentry.captureException(error);
+    });
+    await Sentry.flush(2000);
+  } catch {
+    /* мониторинг не должен ломать ответ */
+  }
+}
 
 const EX = EXERCISES as Record<string, { name: string; equipment?: string; easier?: string; harder?: string }>;
 const isKnownExercise = (id: string) => Object.hasOwn(EX, id);
@@ -348,6 +387,16 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
 }
 
 Deno.serve(async (req) => {
+  try {
+    return await handle(req);
+  } catch (e) {
+    console.error('unexpected', e);
+    await reportError(e, { kind: 'unexpected' });
+    return json({ error: 'internal' }, 500);
+  }
+});
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   if (!GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set' }, 500);
@@ -464,6 +513,7 @@ Deno.serve(async (req) => {
     // Подробности — только в журнал сервера; пользователю — общий код ошибки
     const message = e instanceof Error ? e.message : String(e);
     await admin.from('ai_logs').insert({ user_id: userId, action, ok: false, request: payload, response: { error: message } });
+    await reportError(e, { kind: 'ai_failed', action }, userId);
     return json({ error: 'ai_failed' }, 502);
   }
-});
+}

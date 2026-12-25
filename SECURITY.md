@@ -26,6 +26,13 @@ Please include steps to reproduce. Do not access other people's data while testi
 Tests: `supabase/tests/ai-coach-security.test.ts` (hostile inputs and outputs), the RLS test, and the
 control panel's «Проверить ИИ», which sends a real prompt-injection attempt to the live model.
 
+## Error monitoring
+
+Sentry (EU region) receives error reports from the website (`src/lib/monitoring.ts`) and the Edge Function.
+Data collection is minimised in code: `dataCollection` turns off IP, cookies, headers, bodies and query strings,
+and every event passes through a scrubber (`scrubEvent`, `scrubServerEvent`) that keeps only the error, tags and an
+anonymous user id. Both scrubbers are unit-tested (`monitoring.test.ts`, `ai-coach-security.test.ts`).
+
 ## Your data
 
 See [docs/privacy.md](docs/privacy.md). Users can download all their data and delete their account in **Profile → My data**.

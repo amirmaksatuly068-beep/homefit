@@ -2,7 +2,7 @@
 
 _Русская версия: [privacy.ru.md](privacy.ru.md)_
 
-HomeFit has **no ads, no analytics, no trackers and no cookies**. Data is used only to build and adapt your workouts.
+HomeFit has **no ads, no analytics, no trackers and no cookies**. Error monitoring (Sentry) receives only technical error reports, see section 3. Data is used only to build and adapt your workouts.
 
 ## 1. On your device
 
@@ -28,11 +28,12 @@ When the AI coach is enabled, you get an **anonymous account** automatically (no
 
 ## 3. Sent to third parties
 
-| Service               | What is sent                                                                                                                                              | Why                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| **Google Gemini API** | level, goals, age, weight, height, equipment, health limits/notes, recent workout summaries, today's check-in, chat messages. **Not** your name or email. | to generate the plan and answers |
-| **YouTube Data API**  | only the exercise name (e.g. "kettlebell swing technique"), from the server                                                                               | technique videos                 |
-| **Netlify** (hosting) | standard web request data (IP address, browser) in server logs                                                                                            | to serve the website             |
+| Service                                   | What is sent                                                                                                                                                                                                                                                                                       | Why                              |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| **Google Gemini API**                     | level, goals, age, weight, height, equipment, health limits/notes, recent workout summaries, today's check-in, chat messages. **Not** your name or email.                                                                                                                                          | to generate the plan and answers |
+| **YouTube Data API**                      | only the exercise name (e.g. "kettlebell swing technique"), from the server                                                                                                                                                                                                                        | technique videos                 |
+| **Netlify** (hosting)                     | standard web request data (IP address, browser) in server logs                                                                                                                                                                                                                                     | to serve the website             |
+| **Sentry** (error monitoring, EU storage) | only when something breaks: error text and code location, page path (without query), browser and OS, anonymous user id. **Not** sent: name, questionnaire, chat, health data, IP address (IP collection is off in the app and IP storage is off in the Sentry project), cookies, request contents. | to find and fix bugs             |
 
 The project uses the free Gemini API tier. Under Google's terms for unpaid services, Google may use submitted content
 to improve its products and human reviewers may read it. **Do not write anything in the chat that you would not want others to read**
