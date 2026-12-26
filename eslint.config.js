@@ -25,7 +25,7 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['tools/**/*.mjs', 'e2e/**/*.mjs', 'eslint.config.js'],
+    files: ['tools/**/*.mjs', 'e2e/**/*.mjs', 'research/*.ts', 'eslint.config.js'],
     rules: { 'no-console': 'off' },
   },
   {

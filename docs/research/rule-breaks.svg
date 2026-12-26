@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 198" width="760" height="198" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="198" fill="#ffffff"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#191919">Which rules raw answers break</text>
+<text x="20" y="52" font-size="13" fill="#666666">Rule breaks per 100 exercises before any filter; hard rules first, then prompt instructions</text>
+<rect x="20" y="64" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="38" y="75" font-size="13" fill="#191919">gemini-3.5-flash-lite</text>
+<rect x="201.20000000000002" y="64" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="219.20000000000002" y="75" font-size="13" fill="#191919">gemini-3.5-flash</text>
+<rect x="346.4" y="64" width="12" height="12" rx="3" fill="#00b894"/>
+<text x="364.4" y="75" font-size="13" fill="#191919">offline-rules</text>
+<line x1="190" y1="86" x2="190" y2="164" stroke="#e7e7e7" stroke-width="1"/>
+<text x="190" y="182" font-size="12" fill="#666666" text-anchor="middle">0</text>
+<line x1="350" y1="86" x2="350" y2="164" stroke="#e7e7e7" stroke-width="1"/>
+<text x="350" y="182" font-size="12" fill="#666666" text-anchor="middle">5</text>
+<line x1="509.99999999999994" y1="86" x2="509.99999999999994" y2="164" stroke="#e7e7e7" stroke-width="1"/>
+<text x="509.99999999999994" y="182" font-size="12" fill="#666666" text-anchor="middle">10</text>
+<line x1="670" y1="86" x2="670" y2="164" stroke="#e7e7e7" stroke-width="1"/>
+<text x="670" y="182" font-size="12" fill="#666666" text-anchor="middle">15</text>
+<line x1="190" y1="86" x2="190" y2="164" stroke="#c2c2c2" stroke-width="1"/>
+<text x="180" y="120" font-size="13" fill="#191919" text-anchor="end">prompt count</text>
+<path d="M190,92 H497.11111111111103 Q501.11111111111103,92 501.11111111111103,96 V102 Q501.11111111111103,106 497.11111111111103,106 H190 Z" fill="#257de0"/>
+<text x="507.11111111111103" y="103" font-size="12" fill="#191919">9.7</text>
+<path d="M190,108 H643.1428571428571 Q647.1428571428571,108 647.1428571428571,112 V118 Q647.1428571428571,122 643.1428571428571,122 H190 Z" fill="#f47230"/>
+<text x="653.1428571428571" y="119" font-size="12" fill="#191919">14.3</text>
+<path d="M190,124 H306.52267486548806 Q310.52267486548806,124 310.52267486548806,128 V134 Q310.52267486548806,138 306.52267486548806,138 H190 Z" fill="#00b894"/>
+<text x="316.52267486548806" y="135" font-size="12" fill="#191919">3.8</text>
+</svg>

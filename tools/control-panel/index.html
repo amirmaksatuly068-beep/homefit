@@ -577,6 +577,31 @@
         <div class="out" id="outC11"></div>
       </section>
 
+      <section class="card" id="c12">
+        <div class="head">
+          <div class="num">🔬</div>
+          <h3>Исследование ИИ</h3>
+        </div>
+        <p class="muted small">
+          Проверяет, насколько безопасно ИИ составляет тренировки: 60 тестовых профилей × 3 задачи × 2 модели Gemini = 360 ответов. Каждый
+          ответ проверяется теми же правилами безопасности, что и в приложении. Реальные пользователи не участвуют.
+        </p>
+        <ol class="muted small">
+          <li>«Подготовить» — один раз (создаёт ключ исследования на сервере).</li>
+          <li>
+            «Запустить порцию» — до 60 ответов за раз, 6–10 минут. Бесплатная квота Gemini на день общая с приложением, поэтому порции лучше
+            запускать 2–3 в день. Всё полученное сохраняется.
+          </li>
+        </ol>
+        <p class="small" id="researchLine"></p>
+        <div class="row">
+          <button id="researchPrepare">🔑 Подготовить</button>
+          <button class="primary" id="researchRun">🔬 Запустить порцию</button>
+          <button id="researchShow">📂 Открыть графики</button>
+        </div>
+        <div class="out" id="outC12"></div>
+      </section>
+
       <section class="card" id="c7">
         <div class="head">
           <div class="num">🛡</div>
@@ -792,6 +817,12 @@
         $('apkStatus').disabled = !st.apkBuildId;
         $('openExpoBuild').disabled = !st.apkBuildId;
         $('c11').classList.toggle('done', !!st.apkReady);
+
+        // Исследование ИИ
+        const rp = st.research || { done: 0, total: 360 };
+        $('researchLine').textContent = st.researchReady ? `Собрано ответов: ${rp.done} из ${rp.total}.` : 'Ещё не подготовлено.';
+        $('researchRun').disabled = !st.researchReady;
+        $('c12').classList.toggle('done', rp.done >= rp.total);
       }
 
       /** Воронка и отзывы (карточка «Отзывы и статистика»). */
@@ -923,6 +954,9 @@
       };
       $('buildApk').onclick = (e) => act(e.target, 'buildApk', {}, 'outC11');
       $('apkStatus').onclick = (e) => act(e.target, 'apkStatus', {}, 'outC11');
+      $('researchPrepare').onclick = (e) => act(e.target, 'researchPrepare', {}, 'outC12');
+      $('researchRun').onclick = (e) => act(e.target, 'researchRun', {}, 'outC12');
+      $('researchShow').onclick = (e) => act(e.target, 'show', { what: 'research' }, 'outC12');
       $('rollback').onclick = (e) => {
         if (
           confirm(

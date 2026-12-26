@@ -317,13 +317,16 @@ export function adaptWorkoutRules(w: PlannedWorkout, checkIn: CheckIn, profile: 
   const pool = allowedExercises(profile, checkIn.painAreas).filter((e) => abilityOk(e, profile));
   const poolIds = new Set(pool.map((e) => e.id));
   let exercises: PlannedExercise[] = [];
-  const used = new Set<string>();
+  // Упражнения, которые остаются, заняты сразу: замена не должна повторить то, что ниже по списку
+  const used = new Set<string>(w.exercises.map((pe) => pe.exerciseId).filter((id) => poolIds.has(id)));
+  const kept = new Set<string>();
 
   // 1. Замена упражнений, которые нагружают больные зоны
   for (const pe of w.exercises) {
     if (poolIds.has(pe.exerciseId)) {
+      if (kept.has(pe.exerciseId)) continue;
+      kept.add(pe.exerciseId);
       exercises.push({ ...pe });
-      used.add(pe.exerciseId);
       continue;
     }
     const orig = getExercise(pe.exerciseId);

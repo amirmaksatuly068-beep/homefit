@@ -7,6 +7,7 @@ import * as Sentry from 'npm:@sentry/deno@11.29.0';
 import EXERCISES from './exercises.json' with { type: 'json' };
 import {
   AI_ACTIONS,
+  EVAL_ACTIONS,
   GEMINI_TOTAL_BUDGET_MS,
   INJECTION_GUARD,
   MAX_BODY_BYTES,
@@ -21,10 +22,13 @@ import {
   filterWorkout,
   guardOutput,
   isCacheFresh,
+  isEvalAuthorized,
   isKnownAction,
   Lang,
   languageInstruction,
   parseLang,
+  pickEvalModel,
+  usageFrom,
   techniqueQueryFor,
   videoCacheKey,
   parseYoutubeItems,
@@ -81,6 +85,9 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 // gemini-2.5-flash закрыт для новых ключей (декабрь 2026), Google рекомендует gemini-3.5-flash-lite
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite';
 const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-flash-latest'];
+// Research mode (research/run-eval.ts): off unless the owner sets the EVAL_SECRET secret.
+const EVAL_SECRET = Deno.env.get('EVAL_SECRET') ?? '';
+const EVAL_BUDGET_MS = 90_000;
 const DAILY_LIMIT = Number(Deno.env.get('AI_DAILY_LIMIT') ?? '40');
 // Общий дневной предел поисков YouTube на весь проект (бесплатная квота ~100) и на одного человека
 const YOUTUBE_DAILY_LIMIT = Number(Deno.env.get('YOUTUBE_DAILY_LIMIT') ?? '80');
@@ -351,6 +358,18 @@ async function findVideos(admin: any, userId: string, key: string, query: string
 const MODEL_CHAIN = buildModelChain(GEMINI_MODEL, FALLBACK_MODELS);
 
 async function callGemini(system: string, payload: unknown, schema: unknown, temperature = 0.4) {
+  return (await callGeminiMeta(system, payload, schema, temperature)).out;
+}
+
+/** Like callGemini, plus which model answered and the token counts. `models`/`budgetMs` are set only by research mode. */
+async function callGeminiMeta(
+  system: string,
+  payload: unknown,
+  schema: unknown,
+  temperature = 0.4,
+  models: string[] = MODEL_CHAIN,
+  budgetMs = GEMINI_TOTAL_BUDGET_MS,
+) {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
@@ -363,13 +382,14 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
   // 404 — модель отключена; 429/500/503/504 — модель перегружена или кончилась её квота; зависла — таймаут.
   // Во всех случаях пробуем следующую модель, а если заняты все — ещё один круг через 2 секунды.
   // Общий бюджет 25 с: приложение ждёт 30 с, и должно успеть получить ответ (или ошибку и включить запасной план).
-  const deadline = Date.now() + GEMINI_TOTAL_BUDGET_MS;
+  const deadline = Date.now() + budgetMs;
   let res: Response | null = null;
   let lastProblem = 'no attempt';
+  let answered = '';
   outer: for (let round = 0; round < 2; round++) {
     if (round) await new Promise((r) => setTimeout(r, 2000));
-    for (const model of MODEL_CHAIN) {
-      const ms = attemptTimeout(deadline, Date.now());
+    for (const model of models) {
+      const ms = attemptTimeout(deadline, Date.now(), budgetMs > GEMINI_TOTAL_BUDGET_MS ? budgetMs : undefined);
       if (!ms) break outer;
       try {
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -384,7 +404,10 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
         console.warn(`Gemini model ${model}: ${lastProblem}, trying next`);
         continue;
       }
-      if (!RETRYABLE_STATUSES.has(res.status)) break outer;
+      if (!RETRYABLE_STATUSES.has(res.status)) {
+        answered = model;
+        break outer;
+      }
       lastProblem = `${model} ${res.status}`;
       console.warn(`Gemini model ${model} answered ${res.status}, trying next`);
       await res.body?.cancel();
@@ -396,7 +419,7 @@ async function callGemini(system: string, payload: unknown, schema: unknown, tem
   const data = await res.json();
   const text = extractGeminiText(data);
   if (!text) throw new Error('Empty Gemini response');
-  return JSON.parse(text);
+  return { out: JSON.parse(text), model: answered, usage: usageFrom(data) };
 }
 
 Deno.serve(async (req) => {
@@ -413,6 +436,7 @@ async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   if (!GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY is not set' }, 500);
+  if (req.headers.has('x-homefit-eval')) return handleEval(req);
 
   // Авторизация пользователя по JWT
   const authHeader = req.headers.get('Authorization') ?? '';
@@ -538,5 +562,62 @@ async function handle(req: Request): Promise<Response> {
     await admin.from('ai_logs').insert({ user_id: userId, action, ok: false, request: payload, response: { error: message } });
     await reportError(e, { kind: 'ai_failed', action }, userId);
     return json({ error: 'ai_failed' }, 502);
+  }
+}
+
+// ───────────── Research mode ─────────────
+// Only the owner's research script (research/run-eval.ts) knows EVAL_SECRET. It asks ONE chosen model, with no
+// fallback, and gets back both the raw model answer and what the normal server filter keeps, plus latency and tokens.
+// No user account, no ai_logs, no YouTube searches. Browsers cannot send this header (it is not in CORS).
+async function handleEval(req: Request): Promise<Response> {
+  if (!isEvalAuthorized(req.headers.get('x-homefit-eval'), EVAL_SECRET)) return json({ error: 'unauthorized' }, 401);
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) return json({ error: 'too_large' }, 413);
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: 'bad json' }, 400);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'bad json' }, 400);
+  const action = body.action;
+  if (!(EVAL_ACTIONS as readonly string[]).includes(action)) return json({ error: 'unknown action' }, 400);
+  const model = pickEvalModel(body.evalModel);
+  if (!model) return json({ error: 'unknown model' }, 400);
+  const lang = parseLang(body.lang);
+  const payload = buildPayload(body);
+  if (!Array.isArray(payload.catalog) || payload.catalog.length === 0) return json({ error: 'empty catalog' }, 400);
+  const allowed = new Set<string>(
+    payload.catalog.map((c: { id?: unknown }) => String(c?.id ?? '')).filter((id: string) => isKnownExercise(id)),
+  );
+  const started = Date.now();
+  try {
+    let meta;
+    let result;
+    if (action === 'plan') {
+      meta = await callGeminiMeta(withLang(SYSTEM_PLAN, lang), payload, PLAN_SCHEMA, 0.4, [model], EVAL_BUDGET_MS);
+      result = { coachNote: meta.out.coachNote, workouts: (meta.out.workouts ?? []).map((w: unknown) => filterWorkout(w, allowed)) };
+    } else if (action === 'adapt') {
+      meta = await callGeminiMeta(withLang(SYSTEM_ADAPT, lang), payload, ADAPT_SCHEMA, 0.4, [model], EVAL_BUDGET_MS);
+      result = { workout: filterWorkout(meta.out.workout, allowed) };
+    } else {
+      const id = String(body.exerciseId ?? '');
+      if (!isKnownExercise(id)) return json({ error: 'unknown exercise' }, 400);
+      meta = await callGeminiMeta(
+        withLang(SYSTEM_TECHNIQUE, lang),
+        { ...payload, exercise: { id, ...EX[id], name: exName(id, lang) } },
+        TECHNIQUE_SCHEMA,
+        0.5,
+        [model],
+        EVAL_BUDGET_MS,
+      );
+      result = { technique: { ...meta.out, swapExerciseId: pickSwap(meta.out.swapExerciseId, id, allowed, isKnownExercise) }, videos: [] };
+    }
+    const safe = guardOutput(result, lang);
+    return json({ ...safe, eval: { model: meta.model, latencyMs: Date.now() - started, usage: meta.usage, raw: meta.out } });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    // Status and model only: no request text is returned.
+    return json({ error: 'ai_failed', eval: { model, latencyMs: Date.now() - started, detail: message.slice(0, 200) } }, 502);
   }
 }

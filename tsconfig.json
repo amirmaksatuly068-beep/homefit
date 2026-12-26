@@ -5,5 +5,5 @@
     "types": ["jest"]
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "dist", "dist-e2e", "supabase/functions/**/index.ts", "e2e", "playwright.config.ts"]
+  "exclude": ["node_modules", "dist", "dist-e2e", "supabase/functions/**/index.ts", "e2e", "research", "playwright.config.ts"]
 }

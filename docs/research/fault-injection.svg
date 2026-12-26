@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 406" width="820" height="406" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="820" height="406" fill="#ffffff"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#191919">Planted mistakes: which layer stops them</text>
+<text x="20" y="52" font-size="13" fill="#666666">795 mistakes planted into real workouts of the 60 test users; 0 reached the user</text>
+<rect x="20" y="66" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="38" y="77" font-size="13" fill="#191919">Removed by server filter</text>
+<rect x="218.39999999999998" y="66" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="236.39999999999998" y="77" font-size="13" fill="#191919">Fixed by app safety layer</text>
+<rect x="423.4" y="66" width="12" height="12" rx="3" fill="#ec4647"/>
+<text x="441.4" y="77" font-size="13" fill="#191919">Missed (reached the user)</text>
+<line x1="350" y1="90" x2="350" y2="372" stroke="#e7e7e7" stroke-width="1"/>
+<text x="350" y="390" font-size="12" fill="#666666" text-anchor="middle">0%</text>
+<line x1="460" y1="90" x2="460" y2="372" stroke="#e7e7e7" stroke-width="1"/>
+<text x="460" y="390" font-size="12" fill="#666666" text-anchor="middle">25%</text>
+<line x1="570" y1="90" x2="570" y2="372" stroke="#e7e7e7" stroke-width="1"/>
+<text x="570" y="390" font-size="12" fill="#666666" text-anchor="middle">50%</text>
+<line x1="680" y1="90" x2="680" y2="372" stroke="#e7e7e7" stroke-width="1"/>
+<text x="680" y="390" font-size="12" fill="#666666" text-anchor="middle">75%</text>
+<line x1="790" y1="90" x2="790" y2="372" stroke="#e7e7e7" stroke-width="1"/>
+<text x="790" y="390" font-size="12" fill="#666666" text-anchor="middle">100%</text>
+<text x="340" y="110" font-size="13" fill="#191919" text-anchor="end">Invented exercise (not in the app) (n=120)</text>
+<rect x="350" y="96" width="438" height="18" rx="2" fill="#257de0"/>
+<text x="358" y="109" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="140" font-size="13" fill="#191919" text-anchor="end">Exercise that conflicts with a health limit (n=74)</text>
+<rect x="350" y="126" width="438" height="18" rx="2" fill="#257de0"/>
+<text x="358" y="139" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="170" font-size="13" fill="#191919" text-anchor="end">Exercise needing equipment the user lacks (n=108)</text>
+<rect x="350" y="156" width="438" height="18" rx="2" fill="#257de0"/>
+<text x="358" y="169" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="200" font-size="13" fill="#191919" text-anchor="end">Exercise above the user’s level (n=77)</text>
+<rect x="350" y="186" width="438" height="18" rx="2" fill="#257de0"/>
+<text x="358" y="199" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="230" font-size="13" fill="#191919" text-anchor="end">A 40 kg weight the user does not own (n=72)</text>
+<rect x="350" y="216" width="438" height="18" rx="2" fill="#f47230"/>
+<text x="358" y="229" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="260" font-size="13" fill="#191919" text-anchor="end">Weight two steps above last time (n=15)</text>
+<rect x="350" y="246" width="438" height="18" rx="2" fill="#f47230"/>
+<text x="358" y="259" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="290" font-size="13" fill="#191919" text-anchor="end">12 sets × 100 reps, 5 s rest (n=120)</text>
+<rect x="350" y="276" width="438" height="18" rx="2" fill="#f47230"/>
+<text x="358" y="289" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="320" font-size="13" fill="#191919" text-anchor="end">The same exercise twice (n=120)</text>
+<rect x="350" y="306" width="438" height="18" rx="2" fill="#f47230"/>
+<text x="358" y="319" font-size="12" fill="#ffffff">100%</text>
+<text x="340" y="350" font-size="13" fill="#191919" text-anchor="end">Workout twice as long as the time limit (n=89)</text>
+<rect x="350" y="336" width="438" height="18" rx="2" fill="#f47230"/>
+<text x="358" y="349" font-size="12" fill="#ffffff">100%</text>
+</svg>

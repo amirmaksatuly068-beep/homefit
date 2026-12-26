@@ -1,0 +1,7 @@
+{"key":"s01|plan|gemini-3.5-flash-lite","detail":"Gemini unavailable: gemini-3.5-flash-lite 503","at":"2026-12-26T15:25:06.052Z"}
+{"key":"s02|adapt|gemini-3.5-flash","detail":"Gemini unavailable: timeout gemini-3.5-flash","at":"2026-12-26T15:31:53.849Z"}
+{"key":"s02|adapt|gemini-3.5-flash","detail":"Gemini unavailable: gemini-3.5-flash 503","at":"2026-12-26T15:33:21.932Z"}
+{"key":"s02|technique|gemini-3.5-flash","detail":"Gemini unavailable: timeout gemini-3.5-flash","at":"2026-12-26T15:34:58.165Z"}
+{"key":"s02|technique|gemini-3.5-flash","detail":"Gemini unavailable: gemini-3.5-flash 503","at":"2026-12-26T15:35:16.744Z"}
+{"key":"s02|adapt|gemini-3.5-flash","detail":"Gemini unavailable: timeout gemini-3.5-flash","at":"2026-12-26T15:38:19.798Z"}
+{"key":"s08|plan|gemini-3.5-flash-lite","detail":"Gemini unavailable: gemini-3.5-flash-lite 503","at":"2026-12-26T15:46:20.606Z"}

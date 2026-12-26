@@ -488,6 +488,8 @@ const actions = {
       expoUser: st.expoToken ? (st.expoUser ?? '?') : null,
       apkBuildId: st.apkBuildId ?? null,
       apkReady: !!st.apkReady,
+      researchReady: !!(st.evalSecret && st.evalReady),
+      research: researchProgress(),
       job: currentJob ? summarizeJob(jobs.get(currentJob)) : null,
     };
   },
@@ -515,7 +517,12 @@ const actions = {
   },
 
   async show({ what }) {
-    const map = { zip: fs.existsSync(ZIP) ? ZIP : path.dirname(ZIP), dist: DIST, project: ROOT };
+    const map = {
+      zip: fs.existsSync(ZIP) ? ZIP : path.dirname(ZIP),
+      dist: DIST,
+      project: ROOT,
+      research: path.join(ROOT, 'docs', 'research'),
+    };
     if (!map[what]) throw new HumanError('Неизвестная папка');
     showInFolder(map[what]);
     return { ok: true };
@@ -883,6 +890,65 @@ const actions = {
     });
   },
 
+  /**
+   * Исследование ИИ, шаг 1: создаёт случайный ключ исследования, кладёт его в секреты Supabase (EVAL_SECRET)
+   * и перезагружает функцию. Ключ хранится только там и в local-state.json (не в git). Без него режим исследования выключен.
+   */
+  async researchPrepare() {
+    const ref = requireProject();
+    return startJob('Подготовка исследования ИИ', async (log) => {
+      let secret = loadState().evalSecret;
+      if (!secret) {
+        secret = randomBytes(32).toString('hex');
+        saveState({ evalSecret: secret, evalReady: false });
+      }
+      log('1/2 Сохраняю ключ исследования на сервере (он есть только там и на этом компьютере)…');
+      await setSecrets({ EVAL_SECRET: secret }, log);
+      log('2/2 Загружаю новую версию сервера ИИ…');
+      const d = await supa(`functions deploy ai-coach --project-ref ${ref} --use-api`, log, 600000);
+      if (d.code !== 0) throw new HumanError('Сервер ИИ не перезагрузился. Попробуй ещё раз через минуту.');
+      saveState({ evalReady: true });
+      return 'Готово ✅ Теперь нажимай «Запустить порцию».';
+    });
+  },
+
+  /**
+   * Исследование ИИ, шаг 2: одна порция ответов (до 60 запросов, ~6–10 минут), затем пересчёт таблиц и графиков.
+   * Ответы копятся в research/results/raw.jsonl; уже полученные не запрашиваются повторно.
+   */
+  async researchRun() {
+    const st = loadState();
+    if (!st.evalSecret || !st.evalReady) throw new HumanError('Сначала нажми «Подготовить».');
+    return startJob('Исследование ИИ: порция ответов', async (log) => {
+      const sess = await testSession();
+      const r = await run('npx tsx research/run-eval.ts --limit 60 --delay 4000', log, {
+        timeoutMs: 3600000,
+        env: {
+          SUPABASE_URL: sess.url,
+          SUPABASE_KEY: sess.key,
+          SUPABASE_TOKEN: sess.token,
+          EVAL_SECRET: st.evalSecret,
+          NODE_OPTIONS: '--dns-result-order=ipv4first',
+        },
+      });
+      log('Считаю таблицы и графики…');
+      const a = await run('npx tsx research/analyze.ts', log, { timeoutMs: 300000 });
+      if (a.code !== 0) throw new HumanError('Ответы сохранены, но отчёт не посчитался. Покажи журнал Claude.');
+      const p = researchProgress();
+      const stop = r.out.match(/STOP (.*)/)?.[1] ?? '';
+      if (/quota/i.test(stop))
+        return `Сохранено ответов: ${p.done} из ${p.total}. Дневная бесплатная квота Gemini закончилась — продолжи завтра, всё сохранено.`;
+      if (/busy/i.test(stop))
+        return `Сохранено ответов: ${p.done} из ${p.total}. Серверы Google сейчас перегружены — порция остановлена, чтобы не считать это ошибкой ИИ. Нажми ещё раз через час.`;
+      if (/research key/i.test(stop)) throw new HumanError('Сервер не принял ключ исследования. Нажми «Подготовить» ещё раз.');
+      if (stop) throw new HumanError(`Порция прервалась: нет связи с сервером. Сохранено ${p.done} из ${p.total} — нажми ещё раз позже.`);
+      if (r.code !== 0) throw new HumanError('Порция не запустилась. Покажи журнал Claude.');
+      return p.done >= p.total
+        ? `Все ${p.total} ответов собраны ✅ Скажи Claude: «исследование готово» — он напишет отчёт.`
+        : `Порция готова ✅ Сохранено ${p.done} из ${p.total}. Нажми ещё раз (или завтра, если ИИ начнёт отказывать).`;
+    });
+  },
+
   /** Токен Expo (для сборки Android-приложения). Хранится только на этом компьютере (local-state.json, не в git). */
   async saveExpoToken({ token }) {
     token = cleanKey(token);
@@ -1204,6 +1270,16 @@ async function supa(args, log, timeoutMs) {
 }
 
 /** Секреты передаются через временный файл (не через командную строку) и сразу удаляются. */
+/** Сколько ответов исследования уже собрано (research/results/progress.json пишет run-eval.ts). */
+function researchProgress() {
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(ROOT, 'research', 'results', 'progress.json'), 'utf8'));
+    return { done: Number(p.done) || 0, total: Number(p.total) || 360 };
+  } catch {
+    return { done: 0, total: 360 };
+  }
+}
+
 async function setSecrets(vars, log) {
   const ref = requireProject();
   const tmp = path.join(os.tmpdir(), `homefit-secrets-${randomBytes(6).toString('hex')}.env`);

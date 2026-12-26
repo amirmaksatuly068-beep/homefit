@@ -20,12 +20,25 @@ import {
 import { getExercise } from '../domain/exercises';
 import { t } from '../i18n/core';
 import { getLang } from '../i18n/lang';
-import { abilityOk, adaptWorkoutRules, estimateMinutes, fitToTime, generateWeekRules, lastWeightsMap } from '../domain/planner';
-import { allowedExercises, checkRedFlags, sanitizeWorkout } from '../domain/safety';
+import { adaptWorkoutRules, generateWeekRules } from '../domain/planner';
+import { checkRedFlags } from '../domain/safety';
 import { CheckIn, PlannedWorkout, Profile, WorkoutLog } from '../domain/types';
+import {
+  adaptFromAi,
+  adaptRequest,
+  AiWorkout,
+  catalogFor,
+  historySummary,
+  planFromAi,
+  planRequest,
+  profileSummary,
+  techniqueRequest,
+} from '../domain/aiPayload';
 import { ensureSession, supabase } from './supabase';
 import { useAppStore } from '../store/useAppStore';
 import { todayStr, uid } from './utils';
+
+export { historySummary };
 
 const AI_TIMEOUT_MS = 30000;
 
@@ -36,52 +49,6 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
   // Таймер снимаем сразу после ответа, чтобы он не висел в памяти
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
-}
-
-function catalogFor(profile: Profile, blocked: CheckIn['painAreas'] = []) {
-  return allowedExercises(profile, blocked)
-    .filter((e) => abilityOk(e, profile))
-    .map((e) => ({
-      id: e.id,
-      name: getExercise(e.id)?.name ?? e.name,
-      equipment: e.equipment,
-      category: e.category,
-      muscles: e.muscles,
-      level: e.level,
-      mode: e.mode,
-    }));
-}
-
-function profileSummary(p: Profile) {
-  return {
-    level: p.level,
-    goals: p.goals,
-    age: p.age,
-    weightKg: p.weightKg,
-    heightCm: p.heightCm,
-    daysPerWeek: p.daysPerWeek,
-    minutesPerSession: p.minutesPerSession,
-    equipment: p.equipment,
-    healthAreas: p.healthAreas,
-    healthNotes: p.healthNotes,
-    test: p.test,
-  };
-}
-
-export function historySummary(logs: WorkoutLog[], n = 5) {
-  return logs.slice(-n).map((l) => ({
-    date: l.date,
-    title: l.title,
-    rpe: l.rpe,
-    difficulty: l.difficulty,
-    comment: l.comment,
-    failed: l.failedExerciseIds,
-    exercises: l.exercises.map((e) => ({
-      id: e.exerciseId,
-      target: { sets: e.target.sets, reps: e.target.reps, seconds: e.target.seconds, weightKg: e.target.weightKg },
-      done: e.sets.filter((s) => s.done).map((s) => s.reps ?? s.seconds),
-    })),
-  }));
 }
 
 async function callCoach<T>(body: Record<string, unknown>): Promise<T> {
@@ -104,37 +71,20 @@ export interface PlanResult {
   source: 'ai' | 'rules';
 }
 
-interface AiWorkout {
-  date: string;
-  title: string;
-  warmup: string[];
-  exercises: PlannedWorkout['exercises'];
-  explanation?: string;
-}
-
 export async function generatePlan(profile: Profile, logs: WorkoutLog[]): Promise<PlanResult> {
   const draft = generateWeekRules(profile, logs);
   const fallback: PlanResult = { plan: draft, note: null, source: 'rules' };
   if (!supabase) return fallback;
   try {
-    const catalog = catalogFor(profile);
-    const res = await callCoach<{ workouts: AiWorkout[]; coachNote?: string }>({
-      action: 'plan',
-      profile: profileSummary(profile),
-      catalog,
-      history: historySummary(logs),
-      draft: draft.map((d) => ({ date: d.date, title: d.title, focus: d.focus, exercises: d.exercises })),
-    });
-    const allowedIds = new Set(catalog.map((c) => c.id));
-    const lastW = lastWeightsMap(logs);
-    const plan = draft.map((d) => {
-      const ai = res.workouts?.find((w) => w.date === d.date);
-      if (!ai) return d;
-      const clean = sanitizeWorkout({ ...d, ...ai, id: d.id, date: d.date, source: 'ai', status: 'planned' }, profile, allowedIds, lastW);
-      if (clean.exercises.length < 2) return d;
-      const exercises = fitToTime(clean.exercises, profile.minutesPerSession + 5);
-      return { ...clean, exercises, estMinutes: estimateMinutes(exercises) };
-    });
+    const req = planRequest(profile, logs, draft);
+    const res = await callCoach<{ workouts: AiWorkout[]; coachNote?: string }>(req);
+    const plan = planFromAi(
+      draft,
+      res.workouts,
+      profile,
+      logs,
+      req.catalog.map((c) => c.id),
+    );
     return { plan, note: res.coachNote?.slice(0, 600) ?? null, source: 'ai' };
   } catch (e) {
     console.warn('AI plan failed, using rules', e);
@@ -146,27 +96,18 @@ export async function adaptWorkout(w: PlannedWorkout, checkIn: CheckIn, profile:
   const draft = adaptWorkoutRules(w, checkIn, profile);
   if (!supabase || checkRedFlags(checkIn).stop) return draft;
   try {
-    const catalog = catalogFor(profile, checkIn.painAreas);
-    const res = await callCoach<{ workout: AiWorkout }>({
-      action: 'adapt',
-      profile: profileSummary(profile),
-      catalog,
-      history: historySummary(logs),
-      checkIn,
-      planned: { title: w.title, focus: w.focus, exercises: w.exercises },
-      draft: { title: draft.title, exercises: draft.exercises, explanation: draft.explanation },
-    });
-    if (!res.workout) return draft;
-    const allowedIds = new Set(catalog.map((c) => c.id));
-    const clean = sanitizeWorkout(
-      { ...w, ...res.workout, id: w.id, date: w.date, source: 'ai', status: 'planned', adapted: true },
-      profile,
-      allowedIds,
-      lastWeightsMap(logs),
+    const req = adaptRequest(w, draft, checkIn, profile, logs);
+    const res = await callCoach<{ workout: AiWorkout }>(req);
+    return (
+      adaptFromAi(
+        w,
+        res.workout,
+        checkIn,
+        profile,
+        logs,
+        req.catalog.map((c) => c.id),
+      ) ?? draft
     );
-    if (clean.exercises.length < 2) return draft;
-    const exercises = fitToTime(clean.exercises, checkIn.minutesAvailable + 3);
-    return { ...clean, exercises, estMinutes: estimateMinutes(exercises), focus: w.focus };
   } catch (e) {
     console.warn('AI adapt failed, using rules', e);
     return draft;
@@ -325,23 +266,12 @@ export async function adaptTechnique(
   profile: Profile,
   logs: WorkoutLog[],
 ): Promise<{ variant: TechniqueVariant | null; notice?: string }> {
-  const offline = (notice?: string) => ({ variant: offlineTechnique(exerciseId, reasons, profile, logs), notice });
+  const offline = (notice?: string) => ({ variant: offlineTechnique(exerciseId, reasons, profile, logs, todayPainAreas()), notice });
   if (!supabase) return offline();
   try {
-    const painAreas = todayPainAreas();
-    // Заменить можно на любое упражнение, доступное по инвентарю и здоровью
-    const catalog = catalogFor(profile, painAreas);
-    const res = await callCoach<{ technique?: RawTechnique; videos?: VideoLink[] }>({
-      action: 'technique',
-      exerciseId,
-      reasons,
-      note: note.trim().slice(0, 300),
-      painAreas,
-      profile: profileSummary(profile),
-      catalog,
-      history: historySummary(logs),
-    });
-    const allowed = new Set(catalog.map((c) => c.id));
+    const req = techniqueRequest(exerciseId, reasons, note, todayPainAreas(), profile, logs);
+    const res = await callCoach<{ technique?: RawTechnique; videos?: VideoLink[] }>(req);
+    const allowed = new Set(req.catalog.map((c) => c.id));
     const variant = res.technique ? sanitizeTechnique(res.technique, exerciseId, profile, logs, allowed, res.videos) : null;
     return variant ? { variant } : offline(t('ai.techFailed'));
   } catch (e) {

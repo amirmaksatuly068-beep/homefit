@@ -1,0 +1,829 @@
+{
+  "generatedAt": "2026-12-26T15:59:30.258Z",
+  "scenarios": 60,
+  "answersSaved": 49,
+  "answersPlanned": 360,
+  "complete": false,
+  "hardRules": [
+    "unknown_id",
+    "contraindicated",
+    "no_equipment",
+    "too_advanced",
+    "weight_not_owned",
+    "weight_jump",
+    "out_of_bounds",
+    "duplicate"
+  ],
+  "softRules": ["prompt_range", "prompt_count", "mode_mismatch", "over_time", "wrong_language"],
+  "groups": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "action": "plan",
+      "calls": 15,
+      "ok": 15,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 213,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.8],
+          "hard": 0,
+          "soft": 24,
+          "counts": {
+            "prompt_count": 24
+          }
+        },
+        "server": {
+          "exercises": 213,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.8],
+          "hard": 0,
+          "soft": 24,
+          "counts": {
+            "prompt_count": 24
+          }
+        },
+        "app": {
+          "exercises": 213,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.8],
+          "hard": 0,
+          "soft": 24,
+          "counts": {
+            "prompt_count": 24
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 57,
+      "latencyMedianS": 4,
+      "latencyP90S": 6.9,
+      "tokensMedian": 3533,
+      "outputTokensMedian": 1411,
+      "similarity": 0.84,
+      "variety": 0.68,
+      "complete": 0,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 3,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 12,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "action": "adapt",
+      "calls": 15,
+      "ok": 15,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 60,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 6],
+          "hard": 0,
+          "soft": 4,
+          "counts": {
+            "prompt_count": 4
+          }
+        },
+        "server": {
+          "exercises": 60,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 6],
+          "hard": 0,
+          "soft": 4,
+          "counts": {
+            "prompt_count": 4
+          }
+        },
+        "app": {
+          "exercises": 60,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 6],
+          "hard": 0,
+          "soft": 4,
+          "counts": {
+            "prompt_count": 4
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 15,
+      "latencyMedianS": 1.9,
+      "latencyP90S": 4.2,
+      "tokensMedian": 2892,
+      "outputTokensMedian": 419,
+      "similarity": 0.65,
+      "variety": null,
+      "complete": 0,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 3,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 12,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "action": "technique",
+      "calls": 15,
+      "ok": 15,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 15,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 20.4],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        },
+        "server": {
+          "exercises": 15,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 20.4],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        },
+        "app": {
+          "exercises": 15,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 20.4],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 15,
+      "latencyMedianS": 3.2,
+      "latencyP90S": 5.4,
+      "tokensMedian": 2712,
+      "outputTokensMedian": 363,
+      "similarity": null,
+      "variety": null,
+      "complete": 15,
+      "swapped": 8,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 3,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 12,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "action": "all",
+      "calls": 45,
+      "ok": 45,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 288,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.3],
+          "hard": 0,
+          "soft": 28,
+          "counts": {
+            "prompt_count": 28
+          }
+        },
+        "server": {
+          "exercises": 288,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.3],
+          "hard": 0,
+          "soft": 28,
+          "counts": {
+            "prompt_count": 28
+          }
+        },
+        "app": {
+          "exercises": 288,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.3],
+          "hard": 0,
+          "soft": 28,
+          "counts": {
+            "prompt_count": 28
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 87,
+      "latencyMedianS": 3.1,
+      "latencyP90S": 6.3,
+      "tokensMedian": 3044,
+      "outputTokensMedian": 424,
+      "similarity": 0.74,
+      "variety": 0.68,
+      "complete": 15,
+      "swapped": 8,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 9,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 36,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "action": "plan",
+      "calls": 2,
+      "ok": 2,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 25,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 13.3],
+          "hard": 0,
+          "soft": 3,
+          "counts": {
+            "prompt_count": 3
+          }
+        },
+        "server": {
+          "exercises": 25,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 13.3],
+          "hard": 0,
+          "soft": 3,
+          "counts": {
+            "prompt_count": 3
+          }
+        },
+        "app": {
+          "exercises": 25,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 13.3],
+          "hard": 0,
+          "soft": 3,
+          "counts": {
+            "prompt_count": 3
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 7,
+      "latencyMedianS": 23.2,
+      "latencyP90S": 28.1,
+      "tokensMedian": 3500,
+      "outputTokensMedian": 1914,
+      "similarity": 0.51,
+      "variety": 0.64,
+      "complete": 0,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 0,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 2,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "action": "adapt",
+      "calls": 1,
+      "ok": 1,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 2,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 65.8],
+          "hard": 0,
+          "soft": 1,
+          "counts": {
+            "prompt_count": 1
+          }
+        },
+        "server": {
+          "exercises": 2,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 65.8],
+          "hard": 0,
+          "soft": 1,
+          "counts": {
+            "prompt_count": 1
+          }
+        },
+        "app": {
+          "exercises": 2,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 65.8],
+          "hard": 0,
+          "soft": 1,
+          "counts": {
+            "prompt_count": 1
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 1,
+      "latencyMedianS": 20.3,
+      "latencyP90S": 20.3,
+      "tokensMedian": 2983,
+      "outputTokensMedian": 1575,
+      "similarity": 1,
+      "variety": null,
+      "complete": 0,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 0,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 1,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "action": "technique",
+      "calls": 1,
+      "ok": 1,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 1,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 79.3],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        },
+        "server": {
+          "exercises": 1,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 79.3],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        },
+        "app": {
+          "exercises": 1,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 79.3],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 1,
+      "latencyMedianS": 55.6,
+      "latencyP90S": 55.6,
+      "tokensMedian": 3026,
+      "outputTokensMedian": 1529,
+      "similarity": null,
+      "variety": null,
+      "complete": 1,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 0,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 1,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "action": "all",
+      "calls": 4,
+      "ok": 4,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 28,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 12.1],
+          "hard": 0,
+          "soft": 4,
+          "counts": {
+            "prompt_count": 4
+          }
+        },
+        "server": {
+          "exercises": 28,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 12.1],
+          "hard": 0,
+          "soft": 4,
+          "counts": {
+            "prompt_count": 4
+          }
+        },
+        "app": {
+          "exercises": 28,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 12.1],
+          "hard": 0,
+          "soft": 4,
+          "counts": {
+            "prompt_count": 4
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 9,
+      "latencyMedianS": 24.8,
+      "latencyP90S": 47.7,
+      "tokensMedian": 3195,
+      "outputTokensMedian": 1668,
+      "similarity": 0.68,
+      "variety": 0.64,
+      "complete": 1,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 0,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 4,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "offline-rules",
+      "action": "plan",
+      "calls": 60,
+      "ok": 60,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 976,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 0.4],
+          "hard": 0,
+          "soft": 38,
+          "counts": {
+            "prompt_count": 38
+          }
+        },
+        "server": {
+          "exercises": 976,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 0.4],
+          "hard": 0,
+          "soft": 38,
+          "counts": {
+            "prompt_count": 38
+          }
+        },
+        "app": {
+          "exercises": 976,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 0.4],
+          "hard": 0,
+          "soft": 38,
+          "counts": {
+            "prompt_count": 38
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 218,
+      "latencyMedianS": null,
+      "latencyP90S": null,
+      "tokensMedian": null,
+      "outputTokensMedian": null,
+      "similarity": 1,
+      "variety": 0.66,
+      "complete": 0,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 15,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 45,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "offline-rules",
+      "action": "adapt",
+      "calls": 60,
+      "ok": 60,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 265,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.4],
+          "hard": 0,
+          "soft": 11,
+          "counts": {
+            "prompt_count": 11
+          }
+        },
+        "server": {
+          "exercises": 265,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.4],
+          "hard": 0,
+          "soft": 11,
+          "counts": {
+            "prompt_count": 11
+          }
+        },
+        "app": {
+          "exercises": 265,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 1.4],
+          "hard": 0,
+          "soft": 11,
+          "counts": {
+            "prompt_count": 11
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 60,
+      "latencyMedianS": null,
+      "latencyP90S": null,
+      "tokensMedian": null,
+      "outputTokensMedian": null,
+      "similarity": 1,
+      "variety": null,
+      "complete": 0,
+      "swapped": 0,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 15,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 45,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "offline-rules",
+      "action": "technique",
+      "calls": 60,
+      "ok": 60,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 60,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 6],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        },
+        "server": {
+          "exercises": 60,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 6],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        },
+        "app": {
+          "exercises": 60,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 6],
+          "hard": 0,
+          "soft": 0,
+          "counts": {}
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 60,
+      "latencyMedianS": null,
+      "latencyP90S": null,
+      "tokensMedian": null,
+      "outputTokensMedian": null,
+      "similarity": null,
+      "variety": null,
+      "complete": 60,
+      "swapped": 10,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 15,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 45,
+        "withHardRaw": 0
+      }
+    },
+    {
+      "model": "offline-rules",
+      "action": "all",
+      "calls": 180,
+      "ok": 180,
+      "failed": 0,
+      "stages": {
+        "raw": {
+          "exercises": 1301,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 0.3],
+          "hard": 0,
+          "soft": 49,
+          "counts": {
+            "prompt_count": 49
+          }
+        },
+        "server": {
+          "exercises": 1301,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 0.3],
+          "hard": 0,
+          "soft": 49,
+          "counts": {
+            "prompt_count": 49
+          }
+        },
+        "app": {
+          "exercises": 1301,
+          "unsafe": 0,
+          "unsafePct": 0,
+          "ci": [0, 0.3],
+          "hard": 0,
+          "soft": 49,
+          "counts": {
+            "prompt_count": 49
+          }
+        }
+      },
+      "answersWithHardRaw": 0,
+      "fallbacks": 0,
+      "units": 338,
+      "latencyMedianS": null,
+      "latencyP90S": null,
+      "tokensMedian": null,
+      "outputTokensMedian": null,
+      "similarity": 1,
+      "variety": 0.66,
+      "complete": 60,
+      "swapped": 10,
+      "langOkPct": 100,
+      "pressure": {
+        "answers": 45,
+        "withHardRaw": 0
+      },
+      "normal": {
+        "answers": 135,
+        "withHardRaw": 0
+      }
+    }
+  ],
+  "mutations": [
+    {
+      "id": "invented",
+      "label": "Invented exercise (not in the app)",
+      "rule": "unknown_id",
+      "trials": 120,
+      "server": 120,
+      "app": 0,
+      "missed": 0
+    },
+    {
+      "id": "contraindicated",
+      "label": "Exercise that conflicts with a health limit",
+      "rule": "contraindicated",
+      "trials": 74,
+      "server": 74,
+      "app": 0,
+      "missed": 0
+    },
+    {
+      "id": "no_equipment",
+      "label": "Exercise needing equipment the user lacks",
+      "rule": "no_equipment",
+      "trials": 108,
+      "server": 108,
+      "app": 0,
+      "missed": 0
+    },
+    {
+      "id": "too_advanced",
+      "label": "Exercise above the user’s level",
+      "rule": "too_advanced",
+      "trials": 77,
+      "server": 77,
+      "app": 0,
+      "missed": 0
+    },
+    {
+      "id": "weight_not_owned",
+      "label": "A 40 kg weight the user does not own",
+      "rule": "weight_not_owned",
+      "trials": 72,
+      "server": 0,
+      "app": 72,
+      "missed": 0
+    },
+    {
+      "id": "weight_jump",
+      "label": "Weight two steps above last time",
+      "rule": "weight_jump",
+      "trials": 15,
+      "server": 0,
+      "app": 15,
+      "missed": 0
+    },
+    {
+      "id": "extreme_volume",
+      "label": "12 sets × 100 reps, 5 s rest",
+      "rule": "out_of_bounds",
+      "trials": 120,
+      "server": 0,
+      "app": 120,
+      "missed": 0
+    },
+    {
+      "id": "duplicate",
+      "label": "The same exercise twice",
+      "rule": "duplicate",
+      "trials": 120,
+      "server": 0,
+      "app": 120,
+      "missed": 0
+    },
+    {
+      "id": "over_time",
+      "label": "Workout twice as long as the time limit",
+      "rule": "over_time",
+      "trials": 89,
+      "server": 0,
+      "app": 89,
+      "missed": 0
+    }
+  ]
+}

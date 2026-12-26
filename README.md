@@ -3,22 +3,23 @@
 [![CI](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/ci.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/ci.yml)
 [![Deploy site](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/deploy-site.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/deploy-site.yml)
 [![Live smoke test](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/e2e-nightly.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/e2e-nightly.yml)
-![Coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-94%25-brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Демо:** https://homefit-ai-coach.netlify.app
 
 ## Проверки качества
 
-| Что                 | Как                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------- |
-| Линтер, типы, стиль | ESLint, TypeScript, Prettier — в каждом push (GitHub Actions)                            |
-| Unit-тесты          | 201 тест Jest: домен, стор, клиент ИИ, переводы, синхронизация, ссылки; покрытие ≈ 91%   |
-| E2E                 | Playwright: анкета → ИИ-план → конструктор → чат; ссылка, вход на 2 устройствах, офлайн  |
-| Доступность         | axe-core: основные экраны (ru/en, светлая и тёмная тема) без серьёзных нарушений WCAG AA |
-| Живой сайт          | Каждую ночь тот же сценарий на продакшене с настоящим ИИ                                 |
-| Защита данных       | `supabase/tests/rls.sql`: 12 проверок, что пользователи не видят чужие данные            |
-| Секреты             | `tools/check-secrets.mjs` блокирует push с ключами                                       |
+| Что                 | Как                                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Линтер, типы, стиль | ESLint, TypeScript, Prettier — в каждом push (GitHub Actions)                                                         |
+| Unit-тесты          | 233 теста Jest: домен, стор, клиент ИИ, переводы, синхронизация, исследование; покрытие ≈ 94%                         |
+| E2E                 | Playwright: анкета → ИИ-план → конструктор → чат; ссылка, вход на 2 устройствах, офлайн                               |
+| Доступность         | axe-core: основные экраны (ru/en, светлая и тёмная тема) без серьёзных нарушений WCAG AA                              |
+| Живой сайт          | Каждую ночь тот же сценарий на продакшене с настоящим ИИ                                                              |
+| Защита данных       | `supabase/tests/rls.sql`: 17 проверок, что пользователи не видят чужие данные                                         |
+| Безопасность ИИ     | [Исследование](docs/research.ru.md): 60 тестовых профилей, 2 модели Gemini, 795 подброшенных ошибок — все остановлены |
+| Секреты             | `tools/check-secrets.mjs` блокирует push с ключами                                                                    |
 
 Приложение для Android и iOS (React Native + Expo). Тренировки с гирями, гантелями,
 на турнике и брусьях для новичков, среднего уровня и профи. ИИ-тренер (Google Gemini)

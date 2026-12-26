@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 282" width="760" height="282" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="282" fill="#ffffff"/>
+<text x="20" y="30" font-size="17" font-weight="600" fill="#191919">How long the AI takes to answer</text>
+<text x="20" y="52" font-size="13" fill="#666666">Median seconds per answer, measured on the server (p90 in the label); the offline coach answers instantly</text>
+<rect x="20" y="64" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="38" y="75" font-size="13" fill="#191919">gemini-3.5-flash-lite</text>
+<rect x="201.20000000000002" y="64" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="219.20000000000002" y="75" font-size="13" fill="#191919">gemini-3.5-flash</text>
+<line x1="190" y1="86" x2="190" y2="248" stroke="#e7e7e7" stroke-width="1"/>
+<text x="190" y="266" font-size="12" fill="#666666" text-anchor="middle">0 s</text>
+<line x1="354.43987667009253" y1="86" x2="354.43987667009253" y2="248" stroke="#e7e7e7" stroke-width="1"/>
+<text x="354.43987667009253" y="266" font-size="12" fill="#666666" text-anchor="middle">20 s</text>
+<line x1="518.8797533401851" y1="86" x2="518.8797533401851" y2="248" stroke="#e7e7e7" stroke-width="1"/>
+<text x="518.8797533401851" y="266" font-size="12" fill="#666666" text-anchor="middle">40 s</text>
+<line x1="190" y1="86" x2="190" y2="248" stroke="#c2c2c2" stroke-width="1"/>
+<text x="180" y="112" font-size="13" fill="#191919" text-anchor="end">plan</text>
+<path d="M190,92 H218.8879753340185 Q222.8879753340185,92 222.8879753340185,96 V102 Q222.8879753340185,106 218.8879753340185,106 H190 Z" fill="#257de0"/>
+<text x="228.8879753340185" y="103" font-size="12" fill="#191919">4 s (p90 6.9 s)</text>
+<path d="M190,108 H376.7502569373073 Q380.7502569373073,108 380.7502569373073,112 V118 Q380.7502569373073,122 376.7502569373073,122 H190 Z" fill="#f47230"/>
+<text x="386.7502569373073" y="119" font-size="12" fill="#191919">23.2 s (p90 28.1 s)</text>
+<text x="180" y="162" font-size="13" fill="#191919" text-anchor="end">adapt</text>
+<path d="M190,142 H201.6217882836588 Q205.6217882836588,142 205.6217882836588,146 V152 Q205.6217882836588,156 201.6217882836588,156 H190 Z" fill="#257de0"/>
+<text x="211.6217882836588" y="153" font-size="12" fill="#191919">1.9 s (p90 4.2 s)</text>
+<path d="M190,158 H352.9064748201439 Q356.9064748201439,158 356.9064748201439,162 V168 Q356.9064748201439,172 352.9064748201439,172 H190 Z" fill="#f47230"/>
+<text x="362.9064748201439" y="169" font-size="12" fill="#191919">20.3 s (p90 20.3 s)</text>
+<text x="180" y="212" font-size="13" fill="#191919" text-anchor="end">technique</text>
+<path d="M190,192 H212.3103802672148 Q216.3103802672148,192 216.3103802672148,196 V202 Q216.3103802672148,206 212.3103802672148,206 H190 Z" fill="#257de0"/>
+<text x="222.3103802672148" y="203" font-size="12" fill="#191919">3.2 s (p90 5.4 s)</text>
+<path d="M190,208 H643.1428571428571 Q647.1428571428571,208 647.1428571428571,212 V218 Q647.1428571428571,222 643.1428571428571,222 H190 Z" fill="#f47230"/>
+<text x="653.1428571428571" y="219" font-size="12" fill="#191919">55.6 s (p90 55.6 s)</text>
+</svg>

@@ -7,7 +7,7 @@
 import { t } from '../i18n/core';
 import { EXERCISES, getExercise } from './exercises';
 import { abilityOk, basePrescription, estimateMinutes, fitToTime, lastWeightsMap } from './planner';
-import { allowedExercises, availableWeights, hasEquipment, sanitizeExercises, sanitizeWorkout, snapWeight } from './safety';
+import { allowedExercises, availableWeights, sanitizeExercises, sanitizeWorkout, snapWeight } from './safety';
 import { Exercise, HealthArea, PlannedExercise, PlannedWorkout, Profile, WorkoutLog } from './types';
 
 export interface VideoLink {
@@ -444,26 +444,34 @@ function withFallbackFor(videos: VideoLink[] | undefined, name: string): VideoLi
   return [...list.slice(0, 3), variantVideoSearch(name)];
 }
 
-/** Вариант по правилам — когда ИИ не подключён или недоступен. */
+/**
+ * Вариант по правилам — когда ИИ не подключён или недоступен.
+ * Замена берётся только из разрешённых упражнений: есть инвентарь, нет противопоказаний (с учётом сегодняшней боли),
+ * подходит по уровню и тесту. Иначе остаётся то же упражнение, но легче.
+ */
 export function offlineTechnique(
   exerciseId: string,
   reasons: TechniqueReason[],
   profile: Profile,
   logs: WorkoutLog[],
+  painAreas: HealthArea[] = [],
 ): TechniqueVariant | null {
   const ex = getExercise(exerciseId);
   if (!ex) return null;
   const rs: TechniqueReason[] = reasons.length ? reasons : ['range'];
-  let swap: Exercise | undefined;
-  if (rs.includes('harder')) swap = ex.harder ? getExercise(ex.harder) : undefined;
-  else {
-    swap = ex.easier ? getExercise(ex.easier) : undefined;
-    // нет инвентаря — идём по цепочке упрощений, пока не найдём доступное
-    for (let i = 0; rs.includes('no_equipment') && swap && !hasEquipment(swap, profile.equipment) && i < 5; i++) {
-      swap = swap.easier ? getExercise(swap.easier) : undefined;
-    }
-    if (swap && rs.includes('no_equipment') && !hasEquipment(swap, profile.equipment)) swap = undefined;
-  }
+  const allowed = new Set(
+    allowedExercises(profile, painAreas)
+      .filter((e) => abilityOk(e, profile))
+      .map((e) => e.id),
+  );
+  const step = (e: Exercise | undefined) => {
+    const next = rs.includes('harder') ? e?.harder : e?.easier;
+    return next ? getExercise(next) : undefined;
+  };
+  // Идём по цепочке упрощений (или усложнений), пока не найдём разрешённое упражнение
+  let swap = step(ex);
+  for (let i = 0; swap && !allowed.has(swap.id) && i < 5; i++) swap = step(swap);
+  if (swap && (!allowed.has(swap.id) || swap.id === ex.id)) swap = undefined;
   const target = swap ?? ex;
   const base = basePrescription(target, profile);
   const pe: PlannedExercise = { ...base };

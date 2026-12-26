@@ -268,3 +268,36 @@ export function extractGeminiText(data: any): string | undefined {
   const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p?.text ?? '').join('');
   return text || undefined;
 }
+
+// ───────────── Research mode (owner-only, see research/README.md) ─────────────
+/** Models the research may compare. Anything else is refused. */
+export const EVAL_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] as const;
+export const EVAL_ACTIONS = ['plan', 'adapt', 'technique'] as const;
+export const EVAL_SECRET_MIN = 32;
+
+/** Constant-time check of the research header against the EVAL_SECRET secret. Off when the secret is unset or short. */
+export function isEvalAuthorized(header: string | null | undefined, secret: string): boolean {
+  if (!secret || secret.length < EVAL_SECRET_MIN || typeof header !== 'string') return false;
+  const enc = new TextEncoder();
+  const a = enc.encode(header);
+  const b = enc.encode(secret);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a[i] ?? 0) ^ b[i];
+  return diff === 0;
+}
+
+export function pickEvalModel(v: unknown): string | null {
+  return typeof v === 'string' && (EVAL_MODELS as readonly string[]).includes(v) ? v : null;
+}
+
+/** Token counts from Gemini usageMetadata (numbers only). */
+export function usageFrom(data: any): { prompt: number; output: number; thoughts: number; total: number } {
+  const u = data?.usageMetadata ?? {};
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+  return {
+    prompt: n(u.promptTokenCount),
+    output: n(u.candidatesTokenCount),
+    thoughts: n(u.thoughtsTokenCount),
+    total: n(u.totalTokenCount),
+  };
+}
