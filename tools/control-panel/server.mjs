@@ -27,6 +27,31 @@ const NODE_DIR = path.dirname(process.execPath);
 // Portable Git и GitHub CLI (ставятся в C:\Users\<имя>\tools, как и Node)
 const GIT_DIR = path.join(os.homedir(), 'tools', 'git', 'cmd');
 const GH_DIR = path.join(os.homedir(), 'tools', 'gh', 'bin');
+const REPO = 'amirmaksatuly068-beep/homefit';
+// Expo build tool, fixed major version (its flags change between majors). The Expo token goes only through the environment.
+const EAS = 'npx --yes eas-cli@28';
+const APK_FILE = path.join(os.homedir(), 'Downloads', 'homefit.apk');
+
+/** Funnel for 30 days (distinct devices per step) and the latest feedback. Read-only. See docs/metrics.md. */
+const STATS_SQL = `select json_build_object(
+  'funnel', (select coalesce(json_object_agg(name, devices), '{}') from (
+     select name, count(distinct anon_id) as devices from public.events
+     where created_at > now() - interval '30 days' group by name) f),
+  'devices7', (select count(distinct anon_id) from public.events where created_at > now() - interval '7 days'),
+  'devices30', (select count(distinct anon_id) from public.events where created_at > now() - interval '30 days'),
+  'feedbackCount', (select count(*) from public.app_feedback),
+  'avgRating', (select round(avg(rating)::numeric, 1) from public.app_feedback),
+  'feedback', (select coalesce(json_agg(x), '[]') from (
+     select rating, message, can_quote, lang, platform, to_char(created_at, 'DD.MM.YYYY') as day
+     from public.app_feedback order by created_at desc limit 50) x)
+) as r`;
+
+const RELEASE_NOTES = `**RU.** HomeFit для Android. Скачай файл \`homefit.apk\` ниже, открой его на телефоне и разреши установку
+«из этого источника», если телефон спросит. Это та же версия, что на сайте https://homefit-ai-coach.netlify.app
+
+**EN.** HomeFit for Android. Download \`homefit.apk\` below, open it on your phone and allow installing
+"from this source" if asked. Same app as https://homefit-ai-coach.netlify.app
+`;
 
 // ───────────── Состояние ─────────────
 
@@ -455,6 +480,9 @@ const actions = {
       zipExists: fs.existsSync(ZIP),
       zipPath: ZIP,
       backupExists: fs.existsSync(BACKUP),
+      expoUser: st.expoToken ? (st.expoUser ?? '?') : null,
+      apkBuildId: st.apkBuildId ?? null,
+      apkReady: !!st.apkReady,
       job: currentJob ? summarizeJob(jobs.get(currentJob)) : null,
     };
   },
@@ -471,6 +499,10 @@ const actions = {
       brevo: 'https://onboarding.brevo.com/account/register',
       brevoSenders: 'https://app.brevo.com/senders/list',
       brevoSmtp: 'https://app.brevo.com/settings/keys/smtp',
+      expo: 'https://expo.dev/signup',
+      expoTokens: 'https://expo.dev/settings/access-tokens',
+      expoBuilds: loadState().apkBuildUrl ?? 'https://expo.dev/accounts',
+      releases: `https://github.com/${REPO}/releases`,
     };
     if (!urls[what]) throw new HumanError('Неизвестная ссылка');
     openExternal(urls[what]);
@@ -828,6 +860,141 @@ const actions = {
       }
       saveState({ emailOn: true });
       return `Почта для входа подключена ✅ На ${sender} пришло письмо с кодом (проверь и «Спам»). Теперь вход по почте работает для всех.`;
+    });
+  },
+
+  /**
+   * Отзывы и анонимная статистика за 30 дней — только для владельца проекта (Management API).
+   * Сайт эти таблицы прочитать не может: статистика только на запись, отзывы — каждый видит лишь свои.
+   */
+  async stats() {
+    const ref = requireProject();
+    return startJob('Отзывы и статистика', async (log) => {
+      log('Читаю статистику и отзывы из базы…');
+      const rows = await mgmt('POST', `/projects/${ref}/database/query`, { query: STATS_SQL });
+      const r = rows?.[0]?.r ?? {};
+      const n = Number(r.feedbackCount ?? 0);
+      return { message: `Готово: устройств за 7 дней — ${r.devices7 ?? 0}, отзывов — ${n}.`, result: r };
+    });
+  },
+
+  /** Токен Expo (для сборки Android-приложения). Хранится только на этом компьютере (local-state.json, не в git). */
+  async saveExpoToken({ token }) {
+    token = cleanKey(token);
+    if (!/^[A-Za-z0-9_-]{30,100}$/.test(token))
+      throw new HumanError('Это не похоже на токен Expo. Нажми «Create token» на странице Access tokens и скопируй его целиком.');
+    return startJob('Проверка токена Expo', async (log) => {
+      log('Проверяю токен на сервере Expo (первый раз скачиваю инструмент сборки, ~1 минута)…');
+      const r = await run(`${EAS} whoami`, log, { env: { EXPO_TOKEN: token }, timeoutMs: 300000 });
+      const user = r.out
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => /^[a-z0-9][a-z0-9_-]{0,38}$/i.test(l));
+      if (r.code !== 0 || !user) throw new HumanError('Expo не принял этот токен. Создай новый и вставь его ещё раз.');
+      saveState({ expoToken: token, expoUser: user });
+      return `Токен принят: аккаунт Expo «${user}». Теперь нажми «Собрать APK».`;
+    });
+  },
+
+  /**
+   * Сборка Android-приложения на серверах Expo (EAS Build, профиль preview → .apk).
+   * Ключ подписи приложения Expo создаёт и хранит у себя. В сборку попадают только публичные настройки сайта.
+   */
+  async buildApk() {
+    const st = loadState();
+    if (!st.expoToken) throw new HumanError('Сначала вставь токен Expo (шаг 2).');
+    const env = readEnv();
+    if (!env.EXPO_PUBLIC_SUPABASE_URL || !env.EXPO_PUBLIC_SUPABASE_ANON_KEY)
+      throw new HumanError('Сначала подключи проект Supabase (шаг 1 вверху).');
+    const expo = { env: { EXPO_TOKEN: st.expoToken } };
+    return startJob('Сборка Android-приложения', async (log) => {
+      log('1/4 Связываю проект с аккаунтом Expo…');
+      const appJson = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+      if (!appJson().expo?.extra?.eas?.projectId) {
+        const i = await run(`${EAS} init --non-interactive --force`, log, { ...expo, timeoutMs: 300000 });
+        if (i.code !== 0 || !appJson().expo?.extra?.eas?.projectId)
+          throw new HumanError('Не получилось создать проект в Expo. Открой «Подробности» и покажи журнал Claude.');
+      }
+      log('2/4 Передаю сборке публичные настройки (адрес сервера, публичный ключ)…');
+      const vars = {
+        EXPO_PUBLIC_SUPABASE_URL: env.EXPO_PUBLIC_SUPABASE_URL,
+        EXPO_PUBLIC_SUPABASE_ANON_KEY: env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+        EXPO_PUBLIC_SITE_URL: 'https://homefit-ai-coach.netlify.app',
+        ...(env.EXPO_PUBLIC_SENTRY_DSN ? { EXPO_PUBLIC_SENTRY_DSN: env.EXPO_PUBLIC_SENTRY_DSN } : {}),
+      };
+      for (const [name, value] of Object.entries(vars)) {
+        if (!/^[A-Za-z0-9_:/.@\-]+$/.test(value)) throw new HumanError(`Странное значение ${name} в .env — покажи журнал Claude.`);
+        const s = await run(
+          `${EAS} env:create --name ${name} --value "${value}" --environment preview --visibility plaintext --non-interactive --force`,
+          log,
+          { ...expo, timeoutMs: 300000 },
+        );
+        if (s.code !== 0) throw new HumanError('Expo не принял настройки сборки. Открой «Подробности» и покажи журнал Claude.');
+      }
+      log('3/4 Отправляю проект на сборку (сам код, без ключей и .env)…');
+      const b = await run(`${EAS} build -p android --profile preview --non-interactive --no-wait --json`, log, {
+        ...expo,
+        timeoutMs: 900000,
+      });
+      const id = b.out.match(/"id":\s*"([0-9a-f-]{36})"/)?.[1];
+      if (b.code !== 0 || !id) throw new HumanError('Сборка не запустилась. Открой «Подробности» и покажи журнал Claude.');
+      const owner = appJson().expo?.owner ?? st.expoUser;
+      const url = `https://expo.dev/accounts/${owner}/projects/${appJson().expo.slug}/builds/${id}`;
+      saveState({ apkBuildId: id, apkBuildUrl: url, apkStartedAt: new Date().toISOString() });
+      log(`4/4 Сборка в очереди: ${url}`);
+      return 'Сборка запущена ✅ Она идёт на серверах Expo 10–20 минут (бесплатная очередь бывает дольше). Потом нажми «Проверить сборку».';
+    });
+  },
+
+  /** Готова ли сборка; если да — скачивает APK и выкладывает его в GitHub Releases (ссылка для всех). */
+  async apkStatus() {
+    const st = loadState();
+    if (!st.apkBuildId || !/^[0-9a-f-]{36}$/.test(st.apkBuildId)) throw new HumanError('Сначала нажми «Собрать APK».');
+    return startJob('Проверка сборки Android', async (log) => {
+      const v = await run(`${EAS} build:view ${st.apkBuildId} --json`, log, { env: { EXPO_TOKEN: st.expoToken }, timeoutMs: 300000 });
+      let build;
+      try {
+        build = JSON.parse(v.out.slice(v.out.indexOf('{'), v.out.lastIndexOf('}') + 1));
+      } catch {
+        throw new HumanError('Expo не ответил. Попробуй ещё раз через минуту.');
+      }
+      const status = String(build.status ?? '').toUpperCase();
+      const RU = { NEW: 'создана', IN_QUEUE: 'ждёт в очереди', IN_PROGRESS: 'собирается', PENDING_CANCEL: 'отменяется' };
+      if (RU[status]) return `Сборка ${RU[status]}. Нажми «Проверить сборку» ещё раз через 5 минут.`;
+      if (status !== 'FINISHED')
+        throw new HumanError(`Сборка не удалась (${status}). Нажми «Открыть сборку в Expo» и покажи Claude, что там написано.`);
+      const apkUrl = build.artifacts?.buildUrl ?? build.artifacts?.applicationArchiveUrl;
+      if (!/^https:\/\//.test(apkUrl ?? '')) throw new HumanError('Сборка готова, но файл не найден. Покажи журнал Claude.');
+      log('Скачиваю APK…');
+      const res = await fetchRetry(apkUrl, {}, { timeoutMs: 600000 });
+      if (!res.ok) throw new HumanError('Не получилось скачать APK. Попробуй ещё раз.');
+      fs.mkdirSync(path.dirname(APK_FILE), { recursive: true });
+      fs.writeFileSync(APK_FILE, Buffer.from(await res.arrayBuffer()));
+      const mb = (fs.statSync(APK_FILE).size / 1048576).toFixed(1);
+      log(`Файл: ${APK_FILE} (${mb} МБ)`);
+      const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).expo.version;
+      const tag = `android-v${version}-${st.apkBuildId.slice(0, 8)}`;
+      log('Выкладываю в GitHub Releases…');
+      const exists = await run(`gh release view ${tag} --repo ${REPO}`, log);
+      if (exists.code !== 0) {
+        const notes = path.join(os.tmpdir(), `homefit-release-${randomBytes(4).toString('hex')}.md`);
+        fs.writeFileSync(notes, RELEASE_NOTES, 'utf8');
+        const rel = await run(
+          `gh release create ${tag} "${APK_FILE}" --repo ${REPO} --title "HomeFit ${version} for Android" --notes-file "${notes}" --latest`,
+          log,
+          { timeoutMs: 600000 },
+        );
+        fs.rmSync(notes, { force: true });
+        if (rel.code !== 0) throw new HumanError(`APK скачан (${APK_FILE}), но GitHub его не принял. Покажи журнал Claude.`);
+      }
+      log('Включаю кнопку «Android» на сайте…');
+      await run(`gh variable set EXPO_PUBLIC_APK_READY --repo ${REPO} --body 1`, log);
+      await run(`gh workflow run deploy-site.yml --repo ${REPO}`, log);
+      saveState({ apkReady: true, apkReleaseTag: tag });
+      showInFolder(APK_FILE);
+      return {
+        message: `Android-приложение готово ✅ (${mb} МБ). Ссылка для всех: https://github.com/${REPO}/releases/latest/download/homefit.apk — кнопка «Android» появится на сайте через 2–3 минуты.`,
+      };
     });
   },
 

@@ -13,6 +13,7 @@ import { medicalDisclaimer } from '../../src/domain/safety';
 import { GOAL_LABEL, HEALTH_LABEL, Lang, LANGS, LEVEL_LABEL, plural, t as tNow, useT } from '../../src/i18n';
 import { generatePlan } from '../../src/lib/ai';
 import { cloudEnabled } from '../../src/lib/supabase';
+import { browserOptOut, resetAnalyticsId } from '../../src/lib/analytics';
 import { useAppStore } from '../../src/store/useAppStore';
 import { colors, THEME_MODES } from '../../src/theme';
 
@@ -29,6 +30,8 @@ export default function ProfileScreen() {
   const setReminders = useAppStore((s) => s.setReminders);
   const [permission, setPermission] = useState<Permission>(() => reminderPermission());
   const install = useSyncExternalStore(subscribeInstall, installState, installState);
+  const analytics = useAppStore((s) => s.analytics);
+  const setAnalytics = useAppStore((s) => s.setAnalytics);
   if (!profile) return null;
 
   /** Напоминания включаются только с разрешения браузера/телефона на уведомления. */
@@ -83,6 +86,7 @@ export default function ProfileScreen() {
           return;
         }
         resetAll();
+        await resetAnalyticsId();
         router.replace('/onboarding');
       },
     );
@@ -229,6 +233,38 @@ export default function ProfileScreen() {
             loading={busy === 'delete'}
             disabled={busy !== null}
             onPress={deleteEverything}
+          />
+        </Card>
+      </Section>
+
+      {cloudEnabled ? (
+        <Section title={t('stats.title')}>
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={{ color: colors.text, fontWeight: '700', flex: 1 }}>{t('stats.title')}</Text>
+              <Chip label={analytics ? t('stats.on') : t('stats.off')} selected={analytics} onPress={() => setAnalytics(!analytics)} />
+            </Row>
+            <P muted style={{ marginTop: 8, fontSize: 13 }}>
+              {browserOptOut() ? t('stats.dnt') : t('stats.text')}
+            </P>
+          </Card>
+        </Section>
+      ) : null}
+
+      <Section title={t('profile.aboutApp')}>
+        <Card>
+          <Button
+            title={t('fb.open')}
+            variant="secondary"
+            icon="chatbubble-ellipses-outline"
+            onPress={() => router.push('/send-feedback')}
+          />
+          <Button
+            title={t('screen.about')}
+            variant="ghost"
+            icon="information-circle-outline"
+            style={{ marginTop: 8 }}
+            onPress={() => router.push('/about')}
           />
         </Card>
       </Section>

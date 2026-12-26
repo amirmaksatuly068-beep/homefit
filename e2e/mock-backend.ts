@@ -43,9 +43,10 @@ function session(u: typeof user | typeof emailUser = user) {
  * In-memory tables (profiles, workout_logs). Pass the same object to two pages to simulate
  * two devices of one person talking to one cloud.
  */
-export type MockDb = Record<'profiles' | 'workout_logs', Record<string, unknown>[]>;
-export const newDb = (): MockDb => ({ profiles: [], workout_logs: [] });
-const KEY: Record<keyof MockDb, string> = { profiles: 'user_id', workout_logs: 'id' };
+export type MockDb = Record<'profiles' | 'workout_logs' | 'app_feedback' | 'events', Record<string, unknown>[]>;
+export const newDb = (): MockDb => ({ profiles: [], workout_logs: [], app_feedback: [], events: [] });
+/** Primary key for upserts; null = the server makes the id, every insert is a new row. */
+const KEY: Record<keyof MockDb, string | null> = { profiles: 'user_id', workout_logs: 'id', app_feedback: null, events: null };
 
 /** Minimal PostgREST: eq filters, upsert by primary key, patch, select (all columns). */
 function rest(db: MockDb, method: string, url: URL, body: unknown, accept: string): { status: number; body?: unknown } {
@@ -61,7 +62,8 @@ function rest(db: MockDb, method: string, url: URL, body: unknown, accept: strin
   }
   if (method === 'POST') {
     for (const row of (Array.isArray(body) ? body : [body]) as Record<string, unknown>[]) {
-      const i = db[table].findIndex((r) => r[KEY[table]] === row[KEY[table]]);
+      const key = KEY[table];
+      const i = key ? db[table].findIndex((r) => r[key] === row[key]) : -1;
       if (i >= 0) db[table][i] = { ...db[table][i], ...row };
       else db[table].push({ ...row });
     }

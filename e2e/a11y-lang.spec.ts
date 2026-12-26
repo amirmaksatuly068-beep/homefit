@@ -109,6 +109,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
         ['/profile', 'Скачать мои данные (JSON)'],
         ['/builder', 'Добавить упражнение'],
         ['/account', 'Сохранить прогресс на почту'],
+        ['/about', 'Как ИИ держат в рамках'],
+        ['/send-feedback', 'Как тебе HomeFit?'],
         [`/import?w=${Buffer.from(JSON.stringify({ v: 1, t: 'A11y', e: [['bw_squat', 3, 10, 0, 60]] })).toString('base64url')}`, 'A11y'],
       ] as const) {
         await page.goto(path);

@@ -2,7 +2,7 @@ name: Deploy site
 
 # main → production (https://homefit-ai-coach.netlify.app); pull requests → preview link posted on the PR.
 # Needs secret NETLIFY_AUTH_TOKEN and variables NETLIFY_SITE_ID, EXPO_PUBLIC_SUPABASE_URL,
-# EXPO_PUBLIC_SUPABASE_ANON_KEY, EXPO_PUBLIC_SENTRY_DSN (public by design: the key only allows what Row Level Security allows).
+# EXPO_PUBLIC_SUPABASE_ANON_KEY, EXPO_PUBLIC_SENTRY_DSN, EXPO_PUBLIC_APK_READY (public by design: the key only allows what Row Level Security allows).
 on:
   push:
     branches: [main]
@@ -41,6 +41,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
+          EXPO_PUBLIC_APK_READY: ${{ vars.EXPO_PUBLIC_APK_READY }}
       - name: Deploy to production
         if: github.event_name != 'pull_request'
         run: npx --yes netlify-cli deploy --prod --dir dist --no-build --site "$NETLIFY_SITE_ID"

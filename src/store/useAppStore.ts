@@ -10,6 +10,7 @@ import { detectLang, Lang, setLang } from '../i18n/lang';
 import { setThemeMode, ThemeMode } from '../theme';
 import { DEFAULT_REMINDERS, ReminderSettings } from '../domain/reminders';
 import { todayStr } from '../lib/utils';
+import { setAnalyticsEnabled, track } from '../lib/analytics';
 
 export interface ActiveSession {
   workoutId: string;
@@ -47,6 +48,8 @@ interface AppState {
   /** Когда менялись профиль и свои тренировки (для синхронизации между устройствами). */
   profileUpdatedAt: string | null;
   templatesUpdatedAt: string | null;
+  /** Anonymous usage statistics (src/lib/analytics.ts); the user can switch it off in Profile. */
+  analytics: boolean;
 
   setHydrated: () => void;
   setProfile: (p: Profile) => void;
@@ -77,6 +80,7 @@ interface AppState {
   setLanguage: (lang: Lang) => void;
   setTheme: (mode: ThemeMode) => void;
   setReminders: (r: ReminderSettings) => void;
+  setAnalytics: (on: boolean) => void;
   markReminderShown: (day: string) => void;
   setPendingShare: (code: string | null) => void;
   /** Данные после синхронизации с аккаунтом. */
@@ -104,9 +108,13 @@ export const useAppStore = create<AppState>()(
       pendingShare: null,
       profileUpdatedAt: null,
       templatesUpdatedAt: null,
+      analytics: true,
 
       setHydrated: () => set({ hydrated: true }),
-      setProfile: (profile) => set({ profile, profileUpdatedAt: new Date().toISOString() }),
+      setProfile: (profile) => {
+        if (!get().profile) track('onboarding_done');
+        set({ profile, profileUpdatedAt: new Date().toISOString() });
+      },
       // Новый план — старые предложения тренера к нему уже не относятся
       setPlan: (plan, note) =>
         set({
@@ -122,7 +130,8 @@ export const useAppStore = create<AppState>()(
       skipWorkout: (id) => set({ plan: get().plan.map((x) => (x.id === id ? { ...x, status: 'skipped' } : x)) }),
       addCheckIn: (c) => set({ checkIns: [...get().checkIns.filter((x) => x.date !== c.date), c].slice(-60) }),
 
-      startSession: (w) =>
+      startSession: (w) => {
+        track('workout_started');
         set({
           session: {
             workoutId: w.id,
@@ -138,7 +147,8 @@ export const useAppStore = create<AppState>()(
               })),
             })),
           },
-        }),
+        });
+      },
       updateSession: (exercises) => {
         const s = get().session;
         if (s) set({ session: { ...s, exercises } });
@@ -157,6 +167,7 @@ export const useAppStore = create<AppState>()(
           const exercises = w.exercises.map((pe) => applyProgression(pe, profile, newLogs));
           return { ...w, exercises, estMinutes: estimateMinutes(exercises) };
         });
+        track('workout_finished');
         // План изменился — старые предложения тренера к нему больше не подходят
         set({
           logs: newLogs,
@@ -201,6 +212,7 @@ export const useAppStore = create<AppState>()(
           set({ proposals: get().proposals.map((x) => (x.id === id ? { ...x, status: 'stale' as const } : x)) });
           return;
         }
+        track('ai_applied');
         set({
           plan: applyProposalToPlan(get().plan, p),
           proposals: get().proposals.map((x) => (x.id === id ? { ...x, status: 'applied' as const } : x)),
@@ -250,6 +262,10 @@ export const useAppStore = create<AppState>()(
         set({ theme });
       },
       setReminders: (reminders) => set({ reminders }),
+      setAnalytics: (analytics) => {
+        setAnalyticsEnabled(analytics);
+        set({ analytics });
+      },
       markReminderShown: (day) => set({ reminderShownOn: day }),
       setPendingShare: (pendingShare) => set({ pendingShare }),
       applySync: (d) => set({ ...d }),
@@ -280,6 +296,7 @@ export const useAppStore = create<AppState>()(
             ),
           };
         }
+        track('ai_applied');
         set({
           plan: plan.map((x) => (x.id === workoutId ? updated : x)),
           session: newSession,
@@ -309,12 +326,14 @@ export const useAppStore = create<AppState>()(
         pendingShare: s.pendingShare,
         profileUpdatedAt: s.profileUpdatedAt,
         templatesUpdatedAt: s.templatesUpdatedAt,
+        analytics: s.analytics,
       }),
       // Даже если хранилище недоступно (приватный режим браузера) — не зависаем на загрузке
       onRehydrateStorage: () => (state) => {
         // Язык ставим до первого показа экранов, чтобы не мигал русский текст
         setLang(state?.lang ?? detectLang());
         setThemeMode(state?.theme ?? 'system');
+        setAnalyticsEnabled(state?.analytics ?? true);
         useAppStore.setState({ hydrated: true });
       },
     },

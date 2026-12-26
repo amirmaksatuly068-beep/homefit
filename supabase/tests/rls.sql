@@ -62,6 +62,27 @@ begin
   if not blocked then raise exception 'RLS_TEST_FAIL: a user can read video_cache'; end if;
   checks := checks + 1;
 
+  -- feedback: own row yes, in B's name no
+  insert into public.app_feedback (user_id, rating, message) values (a, 5, 'rls-test');
+  blocked := false;
+  begin
+    insert into public.app_feedback (user_id, rating, message) values (b, 1, 'forged');
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: A wrote feedback in B''s name'; end if;
+  checks := checks + 1;
+
+  -- statistics: write yes, read back no (not even own events)
+  insert into public.events (anon_id, name, platform) values (gen_random_uuid(), 'app_open', 'web');
+  blocked := false;
+  begin
+    select count(*) into n from public.events;
+    if n = 0 then blocked := true; end if;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: a user can read usage events'; end if;
+  checks := checks + 1;
+
   -- ── user B ──
   set local role postgres;
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
@@ -89,6 +110,10 @@ begin
   if n <> 0 then raise exception 'RLS_TEST_FAIL: B deleted A''s workouts'; end if;
   checks := checks + 1;
 
+  select count(*) into n from public.app_feedback where user_id = a;
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: B sees A''s feedback'; end if;
+  checks := checks + 1;
+
   -- ── not signed in at all (anon) ──
   set local role postgres;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
@@ -100,6 +125,24 @@ begin
   exception when others then blocked := true;
   end;
   if not blocked then raise exception 'RLS_TEST_FAIL: anonymous visitor can read profiles'; end if;
+  checks := checks + 1;
+
+  blocked := false;
+  begin
+    insert into public.app_feedback (user_id, rating) values (a, 1);
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: anonymous visitor wrote feedback'; end if;
+  checks := checks + 1;
+
+  insert into public.events (anon_id, name) values (gen_random_uuid(), 'app_open'); -- allowed: anonymous statistics
+  blocked := false;
+  begin
+    select count(*) into n from public.events;
+    if n = 0 then blocked := true; end if;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: anonymous visitor can read usage events'; end if;
   checks := checks + 1;
 
   -- ── A still sees exactly own data after B's attempts ──

@@ -2,7 +2,7 @@
 
 _Русская версия: [privacy.ru.md](privacy.ru.md)_
 
-HomeFit has **no ads, no analytics, no trackers and no cookies**. Error monitoring (Sentry) receives only technical error reports, see section 3. Data is used only to build and adapt your workouts.
+HomeFit has **no ads, no third-party analytics, no trackers and no cookies**. Anonymous usage statistics are counted in our own database (section 2, `events`) and can be switched off. Error monitoring (Sentry) receives only technical error reports, see section 3. Data is used only to build and adapt your workouts.
 
 ## 1. On your device
 
@@ -28,13 +28,22 @@ Without a cloud connection, nothing leaves the device.
 
 When the AI coach is enabled, you get an **anonymous account** automatically (no email needed).
 
-| Table          | What                                                                                          | Who can see it                        |
-| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `profiles`     | your questionnaire and your own workout templates (to sync them between your devices)         | only you (Row Level Security)         |
-| `workout_logs` | finished workouts                                                                             | only you                              |
-| `ai_logs`      | requests to the AI coach and its answers (used for daily limits and to debug problems)        | you (read only) and the project owner |
-| `video_cache`  | YouTube search results per exercise, no personal data                                         | server only                           |
-| auth           | anonymous user id; your email only if you choose «save progress to email» or sign in by email | Supabase Auth                         |
+| Table          | What                                                                                           | Who can see it                        |
+| -------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `profiles`     | your questionnaire and your own workout templates (to sync them between your devices)          | only you (Row Level Security)         |
+| `workout_logs` | finished workouts                                                                              | only you                              |
+| `ai_logs`      | requests to the AI coach and its answers (used for daily limits and to debug problems)         | you (read only) and the project owner |
+| `video_cache`  | YouTube search results per exercise, no personal data                                          | server only                           |
+| `app_feedback` | feedback you send about the app: stars, text, «may be quoted», language, platform, app version | you and the project owner             |
+| `events`       | anonymous statistics: a random device number, the step name, the platform (see below)          | project owner only (site: write-only) |
+| auth           | anonymous user id; your email only if you choose «save progress to email» or sign in by email  | Supabase Auth                         |
+
+**Anonymous statistics (`events`).** Only these steps are counted: app opened (once a day), questionnaire finished,
+workout started, workout finished, AI suggestion applied, feedback sent. Each record has a random device number
+(created on the device, not linked to your account), the step name and the platform (web/android/ios). No name, email,
+questionnaire, health data, chat or workout contents, no IP address in the table. The site can only add records, nobody can read
+them back through the app. Switch it off in Profile → «Анонимная статистика»; it is also off when the browser sends
+Do Not Track or Global Privacy Control. "Delete all my data" gives the device a new random number. See [metrics.md](metrics.md).
 
 ## 3. Sent to third parties
 
@@ -42,6 +51,7 @@ When the AI coach is enabled, you get an **anonymous account** automatically (no
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | **Google Gemini API**                     | level, goals, age, weight, height, equipment, health limits/notes, recent workout summaries, today's check-in, chat messages. **Not** your name or email.                                                                                                                                          | to generate the plan and answers |
 | **YouTube Data API**                      | only the exercise name (e.g. "kettlebell swing technique"), from the server                                                                                                                                                                                                                        | technique videos                 |
+| **Brevo** (email sending, EU)             | only if you sign in by email: your email address and the email with the sign-in code                                                                                                                                                                                                               | to deliver the sign-in email     |
 | **Netlify** (hosting)                     | standard web request data (IP address, browser) in server logs                                                                                                                                                                                                                                     | to serve the website             |
 | **Sentry** (error monitoring, EU storage) | only when something breaks: error text and code location, page path (without query), browser and OS, anonymous user id. **Not** sent: name, questionnaire, chat, health data, IP address (IP collection is off in the app and IP storage is off in the Sentry project), cookies, request contents. | to find and fix bugs             |
 
@@ -51,9 +61,9 @@ to improve its products and human reviewers may read it. **Do not write anything
 
 ## 4. Your rights and controls
 
-- **Download my data** — Profile → My data → «Скачать мои данные (JSON)»: everything from the device and the server.
+- **Download my data** — Profile → My data → «Скачать мои данные (JSON)»: everything from the device and the server, including your feedback. Anonymous statistics cannot be exported: they are not linked to you.
 - **Delete account and all data** — Profile → My data: removes the server account; profile, workouts and the AI journal
-  are deleted with it (database `on delete cascade`), then local data is cleared. This cannot be undone.
+  and feedback are deleted with it (database `on delete cascade`), then local data is cleared. This cannot be undone.
 - Without internet, deletion is refused (so that nothing stays on the server by mistake); try again online.
 
 ## 5. Retention

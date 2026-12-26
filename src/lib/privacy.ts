@@ -12,6 +12,8 @@ export interface CloudData {
   profile: unknown;
   workoutLogs: unknown[];
   aiLogs: unknown[];
+  /** Feedback about the app that this user sent. */
+  feedback?: unknown[];
 }
 
 /** Local state fields that belong to the user (no UI flags). */
@@ -50,12 +52,13 @@ export async function fetchCloudData(): Promise<CloudData | null> {
     if (!supabase) return null;
     const userId = await ensureSession();
     if (!userId) return null;
-    const [p, w, a] = await Promise.all([
+    const [p, w, a, f] = await Promise.all([
       supabase.from('profiles').select('data, templates, updated_at').eq('user_id', userId).maybeSingle(),
       supabase.from('workout_logs').select('id, data, created_at').eq('user_id', userId).order('created_at'),
       supabase.from('ai_logs').select('action, ok, request, response, created_at').eq('user_id', userId).order('created_at'),
+      supabase.from('app_feedback').select('rating, message, can_quote, lang, created_at').eq('user_id', userId).order('created_at'),
     ]);
-    return { profile: p.data ?? null, workoutLogs: w.data ?? [], aiLogs: a.data ?? [] };
+    return { profile: p.data ?? null, workoutLogs: w.data ?? [], aiLogs: a.data ?? [], feedback: f.data ?? [] };
   } catch {
     return null;
   }

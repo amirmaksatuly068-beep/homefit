@@ -49,11 +49,17 @@ describe('export', () => {
     expect(exportFileName(new Date('2026-12-25T23:00:00Z'))).toBe('homefit-data-2026-12-25.json');
   });
 
-  it('downloads own cloud rows: profile, workouts and AI journal', async () => {
+  it('downloads own cloud rows: profile, workouts, AI journal and feedback', async () => {
     mockTables.profiles = { data: { name: 'A' } };
     mockTables.workout_logs = [{ id: 'w1' }];
     mockTables.ai_logs = [{ action: 'chat' }];
-    expect(await fetchCloudData()).toEqual({ profile: { data: { name: 'A' } }, workoutLogs: [{ id: 'w1' }], aiLogs: [{ action: 'chat' }] });
+    mockTables.app_feedback = [{ rating: 5 }];
+    expect(await fetchCloudData()).toEqual({
+      profile: { data: { name: 'A' } },
+      workoutLogs: [{ id: 'w1' }],
+      aiLogs: [{ action: 'chat' }],
+      feedback: [{ rating: 5 }],
+    });
   });
 });
 

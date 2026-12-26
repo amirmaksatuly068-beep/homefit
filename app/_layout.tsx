@@ -12,6 +12,8 @@ import { setupPwa } from '../src/lib/pwa';
 import { startReminderLoop, syncReminders } from '../src/lib/reminders';
 import { startAutoSync } from '../src/lib/sync';
 import { completeSignIn } from '../src/lib/account';
+import { trackDailyOpen } from '../src/lib/analytics';
+import { todayStr } from '../src/lib/utils';
 
 // Ошибки сайта уходят в Sentry (если задан EXPO_PUBLIC_SENTRY_DSN), без личных данных — см. src/lib/monitoring.ts.
 // Анонимный id берём из уже сохранённой сессии (без запроса к серверу и без создания нового аккаунта).
@@ -46,8 +48,8 @@ supabase?.auth.onAuthStateChange((event, session) => {
   }
 });
 
-/** Страницы, которые можно открыть до анкеты: ссылка на чужую тренировку и вход в аккаунт. */
-const OPEN_WITHOUT_PROFILE = ['onboarding', 'import', 'account'];
+/** Страницы, которые можно открыть до анкеты: ссылка на чужую тренировку, вход в аккаунт, лендинг и отзыв. */
+const OPEN_WITHOUT_PROFILE = ['onboarding', 'import', 'account', 'about', 'send-feedback'];
 
 export default function RootLayout() {
   const { t } = useT();
@@ -65,6 +67,10 @@ export default function RootLayout() {
 
   // Напоминания: в браузере — проверка раз в минуту, в приложении — расписание на две недели вперёд
   useEffect(() => (hydrated ? startReminderLoop() : undefined), [hydrated]);
+  // Анонимная статистика: «открыл приложение сегодня» — не чаще раза в день (выключается в Профиле)
+  useEffect(() => {
+    if (hydrated) void trackDailyOpen(todayStr());
+  }, [hydrated]);
   useEffect(() => {
     if (hydrated) void syncReminders(reminders, plan);
   }, [hydrated, reminders, plan]);
@@ -109,6 +115,8 @@ export default function RootLayout() {
             <Stack.Screen name="account" options={{ title: t('screen.account') }} />
             <Stack.Screen name="builder" options={{ title: t('screen.builder') }} />
             <Stack.Screen name="import" options={{ title: t('screen.import') }} />
+            <Stack.Screen name="about" options={{ title: t('screen.about'), headerShown: false }} />
+            <Stack.Screen name="send-feedback" options={{ title: t('screen.sendFeedback') }} />
           </Stack>
         </View>
       </View>
