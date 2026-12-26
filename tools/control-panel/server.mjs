@@ -886,10 +886,11 @@ const actions = {
     return startJob('Проверка токена Expo', async (log) => {
       log('Проверяю токен на сервере Expo (первый раз скачиваю инструмент сборки, ~1 минута)…');
       const r = await run(`${EAS} whoami`, log, { env: { EXPO_TOKEN: token }, timeoutMs: 300000 });
+      // First line: "<username>" or, with a token, "<username> (authenticated using EXPO_TOKEN)"
       const user = r.out
         .split(/\r?\n/)
-        .map((l) => l.trim())
-        .find((l) => /^[a-z0-9][a-z0-9_-]{0,38}$/i.test(l));
+        .map((l) => l.trim().match(/^([a-z0-9][a-z0-9_-]{0,38})(?:\s+\(authenticated[^)]*\))?$/i)?.[1])
+        .find(Boolean);
       if (r.code !== 0 || !user) throw new HumanError('Expo не принял этот токен. Создай новый и вставь его ещё раз.');
       saveState({ expoToken: token, expoUser: user });
       return `Токен принят: аккаунт Expo «${user}». Теперь нажми «Собрать APK».`;
