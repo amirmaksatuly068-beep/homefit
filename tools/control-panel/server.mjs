@@ -265,6 +265,11 @@ function smtpLogin({ host, port, login, key }, timeoutMs = 20000) {
       if ((await expect('AUTH LOGIN')).code !== 334) return fail('Почтовый сервер не принимает вход по паролю.');
       if ((await expect(Buffer.from(login).toString('base64'))).code !== 334) return fail('Brevo не принял логин SMTP.');
       const auth = await expect(Buffer.from(key).toString('base64'));
+      if (auth.code === 525 || /unauthorized ip/i.test(auth.reply))
+        return fail(
+          'Brevo блокирует вход с неизвестных IP-адресов — из-за этого письма не уйдут и с серверов Supabase. В Brevo: Settings → Security → Authorized IPs → «Deactivate for SMTP keys», затем нажми кнопку ещё раз.',
+          auth.reply.slice(0, 200),
+        );
       if (auth.code !== 235)
         return fail('Brevo не принял логин или SMTP-ключ. Скопируй их ещё раз со страницы SMTP & API → SMTP.', auth.reply.slice(0, 200));
       clearTimeout(timer);
