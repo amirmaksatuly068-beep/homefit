@@ -1,4 +1,4 @@
-# HomeFit — тренировки дома и на турнике с ИИ-тренером
+# HomeFit: an AI workout coach that puts safety first
 
 [![CI](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/ci.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/ci.yml)
 [![Deploy site](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/deploy-site.yml/badge.svg)](https://github.com/amirmaksatuly068-beep/homefit/actions/workflows/deploy-site.yml)
@@ -6,222 +6,125 @@
 ![Coverage](https://img.shields.io/badge/coverage-94%25-brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Демо:** https://homefit-ai-coach.netlify.app
+[Русская версия](README.ru.md) · **[Open the app](https://homefit-ai-coach.netlify.app)** ·
+[Android APK](https://github.com/amirmaksatuly068-beep/homefit/releases/latest/download/homefit.apk) ·
+[About page](https://homefit-ai-coach.netlify.app/about)
 
-## Проверки качества
+HomeFit plans home workouts (kettlebells, dumbbells, pull-up bar, dip bars, bodyweight) for beginners to advanced
+athletes. A large language model (Google Gemini) writes the weekly plan, adapts today's workout to how you slept and
+how much time you have, answers questions in a chat and suggests an easier version of an exercise that feels too
+hard. **The AI only proposes.** Every answer passes deterministic safety checks; plan changes apply only after you
+press "Apply"; with no internet the app runs on its own rule-based coach.
 
-| Что                 | Как                                                                                                                   |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Линтер, типы, стиль | ESLint, TypeScript, Prettier — в каждом push (GitHub Actions)                                                         |
-| Unit-тесты          | 248 тестов Jest: домен, стор, клиент ИИ, переводы, синхронизация, исследование, лимиты; покрытие ≈ 94%                |
-| E2E                 | Playwright: анкета → ИИ-план → конструктор → чат; ссылка, вход на 2 устройствах, офлайн                               |
-| Доступность         | axe-core: основные экраны (ru/en, светлая и тёмная тема) без серьёзных нарушений WCAG AA                              |
-| Живой сайт          | Каждую ночь тот же сценарий на продакшене с настоящим ИИ                                                              |
-| Защита данных       | `supabase/tests/rls.sql`: 22 проверки: пользователи не видят чужие данные, дневные лимиты работают                    |
-| Безопасность ИИ     | [Исследование](docs/research.ru.md): 60 тестовых профилей, 2 модели Gemini, 795 подброшенных ошибок — все остановлены |
-| Секреты             | `tools/check-secrets.mjs` блокирует push с ключами                                                                    |
-| Масштаб             | [Расчёт на 1k/10k/100k пользователей](docs/scaling.ru.md) и нагрузочный тест k6 на 50 пользователей                   |
+<p align="center">
+  <img src="docs/screens/en/demo.gif" width="260" alt="A new user fills the questionnaire, gets an AI plan, adapts today's workout, asks for an easier exercise and chats with the coach">
+</p>
 
-Приложение для Android и iOS (React Native + Expo). Тренировки с гирями, гантелями,
-на турнике и брусьях для новичков, среднего уровня и профи. ИИ-тренер (Google Gemini)
-составляет план и подстраивает каждую тренировку под самочувствие, свободное время
-и результаты прошлых тренировок.
+## Why this project
 
-## Что умеет версия 1.0
+Most workout apps either give everyone the same plan or let a chatbot improvise one. A chatbot that improvises can
+hurt people: a jumping exercise for a bad knee, a 40 kg kettlebell you do not own, twelve sets with five seconds of
+rest. HomeFit asks a narrower question: **how do you use an LLM for personal coaching and still guarantee that it
+never prescribes something unsafe?** The answer here is three layers of protection plus a study that measures them.
 
-- **Анкета**: уровень, мини-тест (подтягивания, отжимания, приседания), цели, инвентарь
-  с конкретными весами гирь и гантелей, ограничения по здоровью, расписание.
-- **План на неделю**: сплит зависит от числа тренировок в неделю (full body, верх/низ
-  или push/pull/legs), подходы, повторы и вес зависят от цели и уровня.
-- **Чек-ин перед тренировкой**: сон, энергия, стресс, крепатура, боль, время на сегодня.
-  Тренировка адаптируется: заменяются упражнения, снижается или растёт объём, программа
-  ужимается под время.
-- **Проведение тренировки**: подходы, повторы, вес, таймер отдыха с вибрацией, экран не гаснет.
-- **Отзыв**: RPE 1–10, ощущения, проваленные упражнения, комментарий. По ним меняются
-  следующие тренировки (двойная прогрессия: сначала повторы, потом вес).
-- **Прогресс**: статистика, графики по неделям, тренд RPE, личные рекорды, история.
-- **Каталог**: 57 упражнений с техникой, фильтрами и цепочками прогрессии (легче / сложнее).
-- **Безопасность**: противопоказанные упражнения не назначаются. При сильной боли или
-  опасных симптомах тренировка заменяется восстановлением. Любой ответ ИИ проверяется:
-  разрешены только упражнения из каталога и веса из вашего инвентаря, вес растёт не
-  больше чем на одну ступень за раз.
-- **Офлайн-режим**: без облака всё работает на встроенном алгоритме, данные хранятся на телефоне.
-- **Чат с ИИ-тренером** (вкладка «Тренер»): готовые кнопки-вопросы или свой текст. Тренер
-  консультирует по технике, нагрузке, восстановлению и питанию.
-- **Видео техники**: по вопросу про упражнение или кнопкой на экране упражнения. Ролики
-  ищутся на YouTube (YouTube Data API, кэш 30 дней). Без ключа даётся ссылка на поиск.
-- **Корректировка по отзыву**: после тренировки ИИ разбирает RPE, ощущения и комментарий
-  и предлагает изменить следующие тренировки. Изменения применяются только после кнопки
-  «Применить» и проходят те же проверки безопасности.
-- **Моя тренировка** («Сегодня» → «Собрать свою тренировку»): пользователь сам выбирает
-  упражнения, подходы, повторы или секунды, вес и отдых. Тренировку можно сохранить,
-  запустить сразу или поставить на любой день недели. Если упражнение не подходит (нет
-  инвентаря, ограничения по здоровью, слишком сложное), приложение предупреждает и
-  добавляет его только после согласия. Тренер и автопрогрессия такую тренировку не меняют.
-  Остаётся только защита при сильной боли или опасных симптомах.
-- **Подстроить под меня**: кнопка на экране упражнения, во время тренировки (⚙) и в чате
-  («🪑 Упражнение даётся тяжело»). Отмечаешь, что мешает (тяжёлый вес, амплитуда, боль,
-  нет инвентаря, мало места, хочу сложнее). ИИ даёт облегчённый вариант: например, с опорой
-  на диван или стул, с меньшей амплитудой или более лёгким весом. В ответе шаги, подсказки,
-  подходы и видео. Вариант можно сохранить для себя или сразу поставить в тренировку.
-  Без ИИ вариант подбирается по справочнику.
-- **Два языка: русский и английский**. Язык берётся из настроек браузера или телефона,
-  переключается в анкете и в «Профиле». Переведены все экраны и каталог из 57 упражнений,
-  ИИ-тренер отвечает на языке интерфейса, видео ищутся на нём же.
-- **Доступность**: у кнопок-значков есть подписи для экранного диктора, переключатели
-  сообщают «выбрано / не выбрано», контраст текста соответствует WCAG AA (проверяется тестом).
-- **Приложение на телефон (PWA)**: сайт устанавливается на главный экран («Профиль» →
-  «Установить», на iPhone — «Поделиться» → «На экран Домой») и открывается без интернета.
-- **Страница о проекте** (`/about`): что умеет HomeFit, скриншоты, как ИИ держат в рамках, приватность,
-  кнопки «Начать», GitHub и «Android». Открывается без анкеты — это ссылка для новых людей.
-- **Отзывы**: «Профиль» → «Оставить отзыв» или кнопка на `/about`: 1–5 звёзд, текст и согласие на
-  цитату без имени. Хранятся в таблице `app_feedback` (каждый видит только свои, не больше 5 в день).
-- **Анонимная статистика** в своей базе, без сторонних сервисов: шесть шагов воронки (см.
-  [docs/metrics.md](docs/metrics.md)), только случайный номер устройства. Выключается в «Профиле»,
-  уважает Do Not Track. Воронку и отзывы владелец смотрит в Пульте: «📊 Отзывы и статистика».
-- **Напоминания**: в дни тренировок в выбранное время. На сайте — пока он открыт или установлен,
-  в приложении для Android/iOS — обычные уведомления, даже когда приложение закрыто.
-- **Поделиться тренировкой**: ссылка на свою тренировку. У получателя упражнения проверяются
-  под его здоровье и инвентарь; неподходящие добавляются только с его согласия.
-- **Достижения и нагрузка по мышцам**: 13 значков (первая тренировка, серии недель, тонны),
-  график подходов по группам мышц за 4 недели с подсказкой, какой группе не хватает работы.
-- **Вход по почте без пароля и синхронизация**: история, анкета и свои тренировки
-  на всех устройствах; данные гостя объединяются с аккаунтом.
-- **Светлая и тёмная тема**: как в системе или вручную, переключается без перезагрузки.
+## Screenshots
 
-## Структура
+|                          Weekly plan (AI)                           |                          Today, adapted                           |                                 "Adapt to me"                                 |                          Coach chat                          |                              Progress                               |
+| :-----------------------------------------------------------------: | :---------------------------------------------------------------: | :---------------------------------------------------------------------------: | :----------------------------------------------------------: | :-----------------------------------------------------------------: |
+| <img src="docs/screens/en/today.jpg" width="160" alt="Weekly plan"> | <img src="docs/screens/en/workout.jpg" width="160" alt="Workout"> | <img src="docs/screens/en/technique.jpg" width="160" alt="Technique variant"> | <img src="docs/screens/en/coach.jpg" width="160" alt="Chat"> | <img src="docs/screens/en/progress.jpg" width="160" alt="Progress"> |
 
-```
-app/                  экраны (expo-router)
-  (tabs)/             Сегодня, Упражнения, Прогресс, Профиль
-  onboarding.tsx      анкета
-  builder.tsx         конструктор «Моя тренировка»
-  import.tsx          тренировка по ссылке
-  account.tsx         вход по почте и синхронизация
-  checkin.tsx         самочувствие перед тренировкой
-  workout.tsx         проведение тренировки
-  feedback.tsx        отзыв после тренировки
-src/domain/           логика: каталог, безопасность, планировщик, статистика (+ тесты)
-src/i18n/             переводы: ru.ts (эталон), en.ts, useT(); каталог на английском — src/domain/exercises.en.ts
-src/lib/ai.ts         клиент ИИ-тренера (с запасным алгоритмом)
-src/lib/sync.ts       синхронизация с облаком; pwa.ts, reminders(.native).ts — установка и напоминания
-public/               manifest, service worker (офлайн), иконки, заголовки безопасности
-src/store/            состояние и хранение на телефоне (Zustand + AsyncStorage)
-supabase/             база данных (миграция) и Edge Function ai-coach (Gemini)
+Taken automatically on the live site by a brand-new user with the real AI (`e2e/portfolio.spec.ts`); the progress
+screen uses sample history.
+
+## Features
+
+- **Questionnaire**: level, a mini fitness test, goals, exact kettlebell and dumbbell weights, health limits, schedule.
+- **Weekly plan**: split by training days, sets/reps/weight by goal and level; the AI improves a rule-based draft.
+- **Check-in before a workout**: sleep, energy, stress, soreness, pain, time today; the workout is adapted or, with
+  red-flag symptoms, replaced by recovery.
+- **Workout screen** with sets, weights, rest timer; **feedback** (RPE 1–10, failed exercises) drives progression.
+- **Coach chat** with technique videos; it can **propose** plan changes, which apply only after "Apply".
+- **"Adapt to me"**: an easier (or harder) version of an exercise, e.g. on a sofa, shorter range, lighter weight.
+- **My workout** builder with warnings for unsuitable exercises; share a workout by link.
+- **Progress**: charts, records, 13 achievements, muscle-group balance.
+- **Russian and English**, light/dark theme, screen-reader labels, WCAG AA contrast (tested).
+- **PWA** that works offline; **Android app** (APK); email sign-in without a password and sync between devices.
+- **Privacy**: download all your data, delete your account, anonymous statistics you can switch off.
+
+## How the AI is kept safe
+
+```mermaid
+flowchart LR
+  A["App: profile, history,<br/>only allowed exercises"] -->|request| B["Edge Function ai-coach"]
+  B -->|"prompt + JSON schema"| C["Gemini"]
+  C -->|answer| B
+  B -->|"server filter: only catalog exercises,<br/>output guard"| D["App safety layer"]
+  D -->|"weights you own, ≤ 1 step up,<br/>sane sets/reps/rest, time limit"| U["User"]
+  D -.->|"unusable or offline"| R["Rule-based coach"]
+  R --> U
 ```
 
----
+1. **Prevention**: the model only sees exercises this user may do (equipment, level, health limits, today's pain)
+   and must answer in a strict JSON schema.
+2. **Server filter** (`supabase/functions/ai-coach`): drops anything outside the catalog; a guard removes leaked
+   instructions, links and secrets; prompt-injection text is treated as data.
+3. **App safety layer** (`src/domain/safety.ts`): snaps weights to what you own, at most one step above last time,
+   clamps volume, removes duplicates, fits the time limit, and falls back to the rule-based workout.
 
-## 1. Запустить на своём телефоне (5 минут)
+**[The study](docs/research.md)** checks this on 60 synthetic users × 3 tasks × 2 Gemini models: so far 0 unsafe
+exercises in 133 real answers, and **795 of 795 deliberately planted mistakes were stopped**. Running the same
+checks on the rule-based coach found two real bugs, now fixed.
 
-1. Установите на телефон приложение **Expo Go** (App Store или Google Play).
-2. На компьютере в папке проекта выполните:
-   ```
-   npm install
-   npx expo start
-   ```
-3. Отсканируйте QR-код из терминала: на Android через Expo Go, на iPhone через камеру.
-   Телефон и компьютер должны быть в одной Wi-Fi сети. Если не подключается, запустите
-   `npx expo start --tunnel`.
+## Engineering
 
-## 2. Включить ИИ-тренера: «Пульт HomeFit» (только кнопки)
+| Area          | What is there                                                                                                                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stack         | Expo SDK 58 (React Native + web), TypeScript, Zustand, Supabase (Postgres, Auth, Edge Functions on Deno), Gemini                                                                                    |
+| Tests         | 248 Jest unit tests (≈ 94% coverage), 15 Playwright end-to-end tests with a mocked backend, axe accessibility checks                                                                                |
+| Data security | Row Level Security on every table; `supabase/tests/rls.sql` runs 22 checks against the live database                                                                                                |
+| CI/CD         | GitHub Actions: lint, types (incl. `deno check` of the server), formatting, tests, web build, e2e; auto-deploy of the site and the AI function; a nightly smoke test of production with the real AI |
+| Security      | strict CSP, secret scanning before every push, generic error codes, rate limits and a project-wide AI budget ([SECURITY.md](SECURITY.md))                                                           |
+| Scale         | [docs/scaling.md](docs/scaling.md): k6 load test with 50 users (100% correct answers), cost estimate for 1k / 10k / 100k users                                                                      |
+| Observability | optional Sentry with personal data switched off; anonymous funnel statistics in the project's own database                                                                                          |
 
-Двойной щелчок по ярлыку **«Пульт HomeFit»** на рабочем столе (или по файлу
-`Пульт HomeFit.cmd` в папке проекта). Откроется страница с кнопками. Пройди шаги сверху вниз:
+Read more: [architecture](docs/architecture.md) · [decisions (ADR)](docs/adr/README.md) ·
+[case study](docs/case-study.md) · [changelog](CHANGELOG.md) · [privacy](docs/privacy.md) · [metrics](docs/metrics.md)
 
-1. **Сервер Supabase**: «Открыть Supabase» → создай проект → «Создать токен» → вставь токен
-   → «Сохранить» → выбери проект. Адрес и публичный ключ Пульт пропишет сам и сам
-   включит анонимный вход.
-2. **Ключ Gemini**: «Получить ключ Gemini» → вставь → «Сохранить».
-3. **Ключ YouTube** (по желанию, для подбора роликов с техникой) → «Сохранить» или «Пропустить».
-4. **«⚡ Включить ИИ-тренера»**: Пульт сам создаст таблицы, загрузит тренера на сервер
-   и проверит, что он отвечает.
+## Run it
 
-Затем раздел «Проверка и выпуск»: **Проверить приложение** → **Проверить ИИ** →
-**Открыть сайт** (посмотреть самому) → **Собрать сайт** (архив `homefit-site-ai.zip` в
-«Загрузках») → **Опубликовать** (перетащить папку `dist` в Netlify Drop).
-Кнопка **«Откатить изменения»** возвращает код приложения к резервной копии от 25.12.2026
-(до этапа 0). Сервер ИИ в Supabase она не трогает.
-
-Ключи Gemini и YouTube хранятся только в секретах Supabase и в сайт не попадают.
-Токен Supabase Пульт хранит у тебя на компьютере в `tools/control-panel/local-state.json`
-(этот файл не попадает в git).
-
-Для разработчиков: модель меняется секретом `GEMINI_MODEL` (по умолчанию `gemini-3.5-flash-lite`, при отключении модели Google автоматически пробуется следующая),
-лимит запросов задаётся секретом `AI_DAILY_LIMIT` (по умолчанию 40 в сутки на пользователя; поиск видео в него не входит),
-общий дневной бюджет проекта — `AI_PROJECT_DAILY_LIMIT` (по умолчанию 900; сверх него тренер отвечает «занят», а приложение берёт план на правилах).
-Сутки считаются по UTC. Ответы «Подстроить под меня» на одинаковые обезличенные вопросы кэшируются на 30 дней.
-Поиски на YouTube ограничены отдельно: `YOUTUBE_DAILY_LIMIT` — на весь проект в сутки (по умолчанию 80),
-`YOUTUBE_USER_DAILY_LIMIT` — на одного пользователя (по умолчанию 15). Найденные ролики кэшируются на 30 дней.
-
-## 3. Собрать установочный файл (APK для Android)
-
-**Кнопками:** Пульт → «🤖 Android-приложение (APK)»: вставить токен Expo → «Собрать APK» →
-через 15–20 минут «Проверить сборку». Пульт сам передаст сборке публичные настройки, скачает APK,
-выложит его в GitHub Releases (ссылка `releases/latest/download/homefit.apk`) и включит кнопку
-«Android» на сайте.
-
-**Вручную:**
-
-```
-npm install -g eas-cli
-eas login                 # бесплатный аккаунт на expo.dev
-eas init                  # привяжет проект к аккаунту
-npm run build:apk
+```bash
+npm install
+npx expo start          # scan the QR code with Expo Go, or press w for the web version
+npm run verify          # lint, types, formatting, unit tests
+npm run build:e2e && npx playwright test   # end-to-end tests against a mocked backend
 ```
 
-Через 10–20 минут EAS пришлёт ссылку на `.apk`. Откройте её на Android-телефоне и
-установите приложение. Этой ссылкой можно поделиться с друзьями-тестировщиками.
+Without Supabase keys the app runs fully offline on the rule-based coach. To connect your own backend, set
+`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env`, apply `supabase/migrations/*.sql`, deploy
+`supabase/functions/ai-coach` and set the `GEMINI_API_KEY` secret. The project owner does all of this with the
+local control panel (`tools/control-panel`, buttons instead of commands); see [README.ru.md](README.ru.md).
 
-Ключи Supabase для облачной сборки добавьте как переменные окружения EAS:
-
-```
-eas env:create --name EXPO_PUBLIC_SUPABASE_URL --value https://... --environment preview --environment production --visibility plaintext
-eas env:create --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value ... --environment preview --environment production --visibility plaintext
-```
-
-Для iPhone без публикации нужен аккаунт Apple Developer. Тестовую сборку проще всего
-раздать через TestFlight (см. ниже).
-
-## 4. Опубликовать в магазинах
-
-Перед первой публикацией замените в `app.json` идентификатор `com.homefit.app` на свой
-уникальный (например, `com.вашеимя.homefit`) в полях `ios.bundleIdentifier` и
-`android.package`.
-
-### Google Play
-
-1. Аккаунт Google Play Console ($25 один раз): https://play.google.com/console
-2. `npm run build:android`: EAS соберёт `.aab` и сам создаст ключ подписи.
-3. Первый раз загрузите `.aab` вручную во «Внутреннее тестирование», дальше можно
-   через `npm run submit:android` (нужен JSON-ключ сервисного аккаунта Google).
-4. Заполните карточку: описание, скриншоты, политику конфиденциальности, анкету
-   «Безопасность данных» и возрастной рейтинг.
-
-### App Store (Mac не нужен)
-
-1. Аккаунт Apple Developer ($99 в год): https://developer.apple.com
-2. `npm run build:ios`: EAS попросит войти в Apple ID и сам создаст сертификаты.
-3. `npm run submit:ios`: сборка уйдёт в App Store Connect, потом в TestFlight.
-4. В App Store Connect заполните карточку и отправьте приложение на проверку.
-
-Обоим магазинам для фитнес-приложения с аккаунтами нужна **политика
-конфиденциальности** (ссылка на страницу) и возможность **удалить аккаунт и данные**.
-В 1.0 удаляются данные на телефоне. Удаление облачного аккаунта стоит добавить
-до релиза (см. «Дальше»).
-
-## Разработка
+## Project structure
 
 ```
-npm run typecheck     # проверка типов
-npm test              # тесты логики (безопасность, планировщик, прогрессия, переводы)
-npm run gen:exercises # обновить каталог упражнений для сервера ИИ после правок в src/domain/exercises*.ts
-node tools/gen-icons.mjs     # иконки сайта-приложения из assets/icon.png
-node tools/auth-config.mjs   # настройки входа по почте в Supabase (адрес сайта, письмо с кодом)
+app/                     screens (expo-router): questionnaire, today, workout, coach, progress, builder, about…
+src/domain/              pure logic: exercise catalog, safety, planner, progression, AI request/response shaping
+src/lib/ai/              AI client, one file per action, with offline fallbacks
+src/i18n/                Russian (reference) and English dictionaries
+supabase/migrations/     database schema, RLS, limits, cleanup job
+supabase/functions/ai-coach/   the AI server (Deno): routing, actions/, prompts, model calls, filters
+research/                the AI safety study (scenarios, checks, fault injection, analysis)
+load/                    k6 load test
+e2e/                     Playwright tests
+tools/                   control panel, secret scan, generators
 ```
 
-## Дальше (идеи для 1.1+)
+## Status and roadmap
 
-- Анимации техники упражнений прямо в приложении (сейчас иконки + ссылки на YouTube).
-- Push-напоминания на сайте, даже когда он закрыт (нужен сервер рассылки Web Push).
-- Вход через Apple и Google.
+Version 1.0.0 (December 2026). Built in about ten days as a portfolio project; the plan and every stage are in
+[docs/ROADMAP.md](docs/ROADMAP.md). Next: real users and their feedback, finishing the AI study, push reminders on
+the web, Sign in with Apple and Google.
+
+## License
+
+[MIT](LICENSE)
