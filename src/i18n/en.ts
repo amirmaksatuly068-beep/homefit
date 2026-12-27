@@ -532,6 +532,8 @@ export const en: Dict = {
   'ai.emptyReply': 'I could not put an answer together. Try asking another way.',
   'ai.limit': 'You have used up today’s questions to the coach. Try again tomorrow.',
   'ai.noConnection': 'Could not reach the AI coach (no internet or the server is unavailable).',
+  'ai.busy': 'The coach is busy right now: too many questions at once. Try again in a few minutes.',
+  'ai.techBusy': 'The coach is busy right now. Here is a version from the guide; try again in a few minutes.',
   'ai.fromReference': 'Here is what the guide has:',
   'ai.techFailed': 'The coach could not find a version, so here is one from the guide.',
   'ai.techLimit': 'You have used up today’s questions to the coach. Here is a version from the guide.',

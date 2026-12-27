@@ -290,6 +290,113 @@ export function pickEvalModel(v: unknown): string | null {
   return typeof v === 'string' && (EVAL_MODELS as readonly string[]).includes(v) ? v : null;
 }
 
+// ───────────── Scaling (Stage 7): limits, cache, busy, load test ─────────────
+
+/** Per-user daily AI limit, project-wide daily AI budget and YouTube limits. Counted per UTC day in ai_usage. */
+export const DEFAULT_LIMITS = { userAi: 40, projectAi: 900, projectYoutube: 80, userYoutube: 15 } as const;
+
+/** A positive whole number from an env value, or the default. */
+export function envLimit(v: string | undefined, fallback: number): number {
+  if (v === undefined || !v.trim()) return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+}
+
+/** Result of the ai_take() database function → the HTTP answer, or null when the request may go on. */
+export function quotaRefusal(result: unknown): { status: number; error: 'rate_limited' | 'busy' } | null {
+  if (result === 'ok') return null;
+  if (result === 'user_limit') return { status: 429, error: 'rate_limited' };
+  // project_limit, or anything unexpected: the shared budget is used up, the coach is "busy" for now
+  return { status: 503, error: 'busy' };
+}
+
+/** Every model was overloaded, out of quota or timed out (see callGemini): show "coach is busy", not an error. */
+export function isBusyError(message: string): boolean {
+  return message.startsWith('Gemini unavailable');
+}
+
+/** JSON with sorted object keys, so equal values give equal text. */
+export function stableStringify(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .sort()
+      .filter((k) => o[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+const sortedStrings = (v: unknown) => (Array.isArray(v) ? v.map(String).sort() : []);
+
+/** How long a cached technique variant is reused. */
+export const TECHNIQUE_CACHE_DAYS = 30;
+
+/**
+ * What a technique answer depends on, as text (hashed into the cache key), or null when the request is personal
+ * and must not be cached: any free text the user wrote (the note, health notes, comments on past workouts), because
+ * the model may repeat it and the cached answer is shown to other people. Age, body weight and history are left
+ * out on purpose: the app adjusts the weight to the user's own history after the answer (sanitizeTechnique).
+ */
+export function techniqueCacheMaterial(payload: Record<string, any>, exerciseId: string, allowed: Set<string>, lang: Lang): string | null {
+  const profile = payload?.profile ?? {};
+  const history = Array.isArray(payload?.history) ? payload.history : [];
+  const personal = [payload?.note, profile.healthNotes, ...history.map((h: any) => h?.comment)].some((s) => String(s ?? '').trim());
+  if (personal) return null;
+  return stableStringify({
+    v: 1,
+    lang,
+    exerciseId,
+    reasons: sortedStrings(payload?.reasons),
+    painAreas: sortedStrings(payload?.painAreas),
+    level: profile.level ?? null,
+    equipment: profile.equipment ?? null,
+    healthAreas: sortedStrings(profile.healthAreas),
+    catalog: [...allowed].sort(),
+  });
+}
+
+/**
+ * Load-test mode: a fake model answer, valid for the action's schema and built from the request itself
+ * (the rule-based draft), so the rest of the server (filters, cache, limits, logs) runs exactly as usual.
+ */
+export function mockModelAnswer(action: string, payload: Record<string, any>, exerciseId?: string): Record<string, any> {
+  const draftList = Array.isArray(payload?.draft) ? payload.draft : [];
+  const draftOne = payload?.draft && !Array.isArray(payload.draft) ? payload.draft : draftList[0];
+  const asWorkout = (d: any) => ({
+    date: '',
+    title: '',
+    warmup: [],
+    explanation: '',
+    ...d,
+    exercises: Array.isArray(d?.exercises) ? d.exercises : [],
+  });
+  if (action === 'plan') return { coachNote: 'Load test.', workouts: draftList.map(asWorkout) };
+  if (action === 'adapt') return { workout: asWorkout(draftOne ?? {}) };
+  if (action === 'technique')
+    return {
+      variantName: 'Load test',
+      why: 'Load test.',
+      setup: '-',
+      amplitude: '-',
+      steps: ['-', '-', '-'],
+      cues: ['-', '-'],
+      safety: '-',
+      swapExerciseId: null,
+      prescription: { sets: 3, reps: 8, seconds: null, weightKg: null, restSec: 60 },
+      videoQuery: String(exerciseId ?? ''),
+    };
+  if (action === 'chat') return { reply: 'Load test.', videoExerciseIds: [], changeSummary: null, changes: [] };
+  return { message: 'Load test.', changeSummary: null, changes: [] };
+}
+
+/** Simulated model latency for the load test: like gemini-3.5-flash-lite in the research (≈1.5–4.5 s). */
+export function mockLatencyMs(random: number): number {
+  return Math.round(1500 + Math.min(Math.max(random, 0), 1) * 3000);
+}
+
 /** Token counts from Gemini usageMetadata (numbers only). */
 export function usageFrom(data: any): { prompt: number; output: number; thoughts: number; total: number } {
   const u = data?.usageMetadata ?? {};

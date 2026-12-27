@@ -25,4 +25,5 @@ npm-debug.*
 .DS_Store
 
 .netlify/
+load/payloads.json
 dist-e2e/

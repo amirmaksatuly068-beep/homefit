@@ -40,5 +40,5 @@ See [docs/privacy.md](docs/privacy.md). Users can download all their data and de
 ## Known limitations
 
 - Anonymous accounts are tied to one browser/phone until the user adds an email.
-- The AI journal (`ai_logs`) is not yet cleaned automatically (planned: 30-day retention).
+- The AI journal (`ai_logs`) keeps the full request for 30 days (then a nightly `pg_cron` job deletes it); see [docs/scaling.md](docs/scaling.md) for the plan to keep only metadata at larger scale.
 - Free-tier Gemini API terms allow Google to use submitted content to improve its products (see the privacy page).

@@ -17,6 +17,8 @@ module.exports = defineConfig([
       'coverage/*',
       'supabase/functions/**',
       'tools/control-panel/index.html',
+      // k6 script: runs in k6, not Node (k6/* modules, __ENV, open)
+      'load/k6-*.js',
     ],
   },
   {
@@ -25,7 +27,7 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['tools/**/*.mjs', 'e2e/**/*.mjs', 'research/*.ts', 'eslint.config.js'],
+    files: ['tools/**/*.mjs', 'e2e/**/*.mjs', 'research/*.ts', 'load/*.ts', 'load/*.js', 'eslint.config.js'],
     rules: { 'no-console': 'off' },
   },
   {

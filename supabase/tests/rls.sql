@@ -17,6 +17,8 @@ begin
   insert into auth.users (id, aud, role) values (a, 'authenticated', 'authenticated'), (b, 'authenticated', 'authenticated');
   insert into public.ai_logs (user_id, action) values (a, 'rls-test');
   insert into public.video_cache (key) values ('rls-test-' || a);
+  insert into public.ai_usage (day, user_id, bucket, count) values (current_date, a, 'rls-test', 1);
+  insert into public.ai_cache (key, answer) values ('rls-test-' || a, '{}');
 
   -- ── user A writes own data ──
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
@@ -60,6 +62,34 @@ begin
   exception when others then blocked := true;
   end;
   if not blocked then raise exception 'RLS_TEST_FAIL: a user can read video_cache'; end if;
+  checks := checks + 1;
+
+  -- daily counters and the technique cache belong to the server only
+  blocked := false;
+  begin
+    select count(*) into n from public.ai_usage;
+    if n = 0 then blocked := true; end if;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: a user can read ai_usage'; end if;
+  checks := checks + 1;
+
+  blocked := false;
+  begin
+    select count(*) into n from public.ai_cache;
+    if n = 0 then blocked := true; end if;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: a user can read ai_cache'; end if;
+  checks := checks + 1;
+
+  -- a user must not call the limit function (could use up the project budget or other people's limits)
+  blocked := false;
+  begin
+    perform public.ai_take(b, 'ai', 1000, 1000);
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: a user can call ai_take'; end if;
   checks := checks + 1;
 
   -- feedback: own row yes, in B's name no
@@ -155,6 +185,20 @@ begin
   if n <> 1 then raise exception 'RLS_TEST_FAIL: A sees % workout rows instead of 1', n; end if;
   checks := checks + 1;
 
+  -- ── daily limits (as the server): a refused request is not counted ──
   set local role postgres;
+  if public.ai_take(a, 'rls-limit', 2, 3) <> 'ok' or public.ai_take(a, 'rls-limit', 2, 3) <> 'ok' then
+    raise exception 'RLS_TEST_FAIL: ai_take refused a request under the limit';
+  end if;
+  if public.ai_take(a, 'rls-limit', 2, 3) <> 'user_limit' then raise exception 'RLS_TEST_FAIL: user limit not enforced'; end if;
+  select u.count into n from public.ai_usage u where u.user_id = a and u.bucket = 'rls-limit';
+  if n <> 2 then raise exception 'RLS_TEST_FAIL: a refused request was counted (%)', n; end if;
+  checks := checks + 1;
+  if public.ai_take(b, 'rls-limit', 10, 3) <> 'ok' then raise exception 'RLS_TEST_FAIL: project budget refused too early'; end if;
+  if public.ai_take(b, 'rls-limit', 10, 3) <> 'project_limit' then raise exception 'RLS_TEST_FAIL: project budget not enforced'; end if;
+  select u.count into n from public.ai_usage u where u.user_id = b and u.bucket = 'rls-limit';
+  if n <> 1 then raise exception 'RLS_TEST_FAIL: a request over the project budget was counted for the user (%)', n; end if;
+  checks := checks + 1;
+
   raise exception 'RLS_TEST_OK: % checks', checks;
 end $$;

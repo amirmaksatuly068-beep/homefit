@@ -4,6 +4,6 @@
     "types": ["node", "jest"],
     "noEmit": true
   },
-  "include": ["./**/*.ts"],
+  "include": ["./**/*.ts", "../load/*.ts"],
   "exclude": ["results"]
 }

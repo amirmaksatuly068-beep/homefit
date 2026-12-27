@@ -34,6 +34,8 @@ When the AI coach is enabled, you get an **anonymous account** automatically (no
 | `workout_logs` | finished workouts                                                                              | only you                              |
 | `ai_logs`      | requests to the AI coach and its answers (used for daily limits and to debug problems)         | you (read only) and the project owner |
 | `video_cache`  | YouTube search results per exercise, no personal data                                          | server only                           |
+| `ai_usage`     | how many AI requests your anonymous id made today (for the daily limit), deleted after 2 days  | server only                           |
+| `ai_cache`     | answers of «Подстроить под меня» to identical, impersonal questions (never with your own text) | server only                           |
 | `app_feedback` | feedback you send about the app: stars, text, «may be quoted», language, platform, app version | you and the project owner             |
 | `events`       | anonymous statistics: a random device number, the step name, the platform (see below)          | project owner only (site: write-only) |
 | auth           | anonymous user id; your email only if you choose «save progress to email» or sign in by email  | Supabase Auth                         |
@@ -68,7 +70,7 @@ to improve its products and human reviewers may read it. **Do not write anything
 
 ## 5. Retention
 
-Data is kept until you delete it. Automatic 30-day cleanup of the AI journal is planned.
+Data is kept until you delete it, except the AI journal: entries older than 30 days are deleted automatically every night.
 
 ## 6. Health disclaimer
 

@@ -602,6 +602,23 @@
         <div class="out" id="outC12"></div>
       </section>
 
+      <section class="card" id="c13">
+        <div class="head">
+          <div class="num">📈</div>
+          <h3>Нагрузочный тест</h3>
+        </div>
+        <p class="muted small">
+          50 виртуальных пользователей примерно 1,5 минуты одновременно просят у сервера планы, советы и «Подстроить под меня». Вместо
+          Gemini сервер отвечает заглушкой, поэтому квота ИИ не тратится. Всё остальное настоящее: вход, лимиты, кэш, проверки. После теста
+          все его строки удаляются из базы. Нужен ключ из карточки «Исследование ИИ» («Подготовить»).
+        </p>
+        <p class="small" id="loadLine"></p>
+        <div class="row">
+          <button class="primary" id="loadTest">📈 Запустить тест</button>
+        </div>
+        <div class="out" id="outC13"></div>
+      </section>
+
       <section class="card" id="c7">
         <div class="head">
           <div class="num">🛡</div>
@@ -823,6 +840,16 @@
         $('researchLine').textContent = st.researchReady ? `Собрано ответов: ${rp.done} из ${rp.total}.` : 'Ещё не подготовлено.';
         $('researchRun').disabled = !st.researchReady;
         $('c12').classList.toggle('done', rp.done >= rp.total);
+
+        // Нагрузочный тест
+        const lr = st.load;
+        $('loadLine').textContent = !st.k6Ready
+          ? 'Не найден k6 — скажи Claude: «поставь k6».'
+          : lr
+            ? `Последний тест: ${new Date(lr.when).toLocaleString('ru-RU')}, ${lr.requests} запросов, успешно ${(lr.okRate * 100).toFixed(1)}%.`
+            : 'Тест ещё не запускался.';
+        $('loadTest').disabled = !st.researchReady || !st.k6Ready;
+        $('c13').classList.toggle('done', !!lr && lr.okRate >= 0.99);
       }
 
       /** Воронка и отзывы (карточка «Отзывы и статистика»). */
@@ -957,6 +984,7 @@
       $('researchPrepare').onclick = (e) => act(e.target, 'researchPrepare', {}, 'outC12');
       $('researchRun').onclick = (e) => act(e.target, 'researchRun', {}, 'outC12');
       $('researchShow').onclick = (e) => act(e.target, 'show', { what: 'research' }, 'outC12');
+      $('loadTest').onclick = (e) => act(e.target, 'loadTest', {}, 'outC13');
       $('rollback').onclick = (e) => {
         if (
           confirm(

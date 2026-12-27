@@ -438,13 +438,16 @@ async function callCoach(sess, body) {
   if (!r.ok) {
     let msg = data?.message || data?.error || text;
     // Сервер не показывает пользователям подробности ошибки ИИ — владелец смотрит их в журнале через Management API
-    if (data?.error === 'ai_failed') msg = `ai_failed: ${await lastAiError().catch(() => 'нет подробностей')}`;
+    if (data?.error === 'ai_failed' || data?.error === 'busy')
+      msg = `${data.error}: ${await lastAiError().catch(() => 'нет подробностей')}`;
     let human = `Сервер ИИ ответил ошибкой ${r.status}: ${String(msg).slice(0, 300)}`;
     if (r.status === 404) human = 'Функция ИИ-тренера ещё не загружена на сервер. Нажми «Включить ИИ-тренера».';
     if (String(msg).includes('GEMINI_API_KEY')) human = 'На сервере нет ключа Gemini. Вставь ключ Gemini (шаг 2) и нажми «Сохранить».';
     if (String(msg).includes('API key not valid') || String(msg).includes('API_KEY_INVALID'))
       human = 'Google не принял ключ Gemini. Создай новый ключ и сохрани его ещё раз.';
     if (r.status === 429) human = 'Достигнут дневной лимит запросов к ИИ для тестового пользователя. Попробуй завтра.';
+    if (data?.error === 'busy')
+      human = 'ИИ-тренер сейчас занят: серверы Google перегружены или исчерпан общий дневной бюджет проекта. Попробуй через час.';
     throw new HumanError(human, text);
   }
   return data;
@@ -490,6 +493,8 @@ const actions = {
       apkReady: !!st.apkReady,
       researchReady: !!(st.evalSecret && st.evalReady),
       research: researchProgress(),
+      k6Ready: !!findK6(),
+      load: loadResult(),
       job: currentJob ? summarizeJob(jobs.get(currentJob)) : null,
     };
   },
@@ -949,6 +954,62 @@ const actions = {
     });
   },
 
+  /**
+   * Нагрузочный тест (Этап 7): 50 виртуальных пользователей ~1,5 минуты шлют запросы к серверу ИИ.
+   * Вместо Gemini сервер отвечает заглушкой (заголовок x-homefit-load = ключ исследования), квота ИИ не тратится.
+   * После теста: сколько ответов пришло из кэша, и удаление всех строк теста из базы. См. docs/scaling.md.
+   */
+  async loadTest() {
+    const st = loadState();
+    if (!st.evalSecret || !st.evalReady)
+      throw new HumanError('Сначала нажми «Подготовить» в карточке «Исследование ИИ»: тесту нужен тот же ключ.');
+    const k6 = findK6();
+    if (!k6) throw new HumanError('Не найден k6. Скажи Claude: «поставь k6».');
+    const ref = requireProject();
+    return startJob('Нагрузочный тест', async (log) => {
+      const sess = await testSession();
+      log('1/3 Готовлю запросы как у настоящего приложения…');
+      const p = await run('npx tsx load/make-payloads.ts', log, { timeoutMs: 300000 });
+      if (p.code !== 0) throw new HumanError('Не получилось подготовить запросы. Покажи журнал Claude.');
+      log('2/3 50 пользователей шлют запросы ~1,5 минуты (ИИ заменён заглушкой, квота не тратится)…');
+      fs.mkdirSync(path.join(ROOT, 'load', 'results'), { recursive: true });
+      const started = new Date(Date.now() - 5000).toISOString();
+      const r = await run(`"${k6}" run --quiet load/k6-ai.js`, log, {
+        timeoutMs: 600000,
+        env: {
+          SUPABASE_URL: sess.url,
+          SUPABASE_KEY: sess.key,
+          SUPABASE_TOKEN: sess.token,
+          LOAD_SECRET: st.evalSecret,
+          VUS: '50',
+          HOLD: '60s',
+        },
+      });
+      log('3/3 Считаю ответы из кэша и удаляю строки теста из базы…');
+      const q = (query) => mgmt('POST', `/projects/${ref}/database/query`, { query });
+      const [db] = await q(`select
+          count(*)::int as logged,
+          count(*) filter (where response->>'cached' = 'true')::int as cached,
+          count(*) filter (where action = 'technique')::int as technique,
+          count(*) filter (where not ok)::int as failed
+        from public.ai_logs where request->>'load' = 'true' and created_at >= '${started}'`);
+      await q(`delete from public.ai_logs where request->>'load' = 'true';
+        delete from public.ai_cache where key like 'load:%';
+        delete from public.ai_usage where bucket = 'load';`);
+      const file = path.join(ROOT, 'load', 'results', 'summary.json');
+      if (!fs.existsSync(file)) throw new HumanError('Тест не дошёл до конца. Покажи журнал Claude.');
+      const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+      s.database = db ?? null;
+      fs.writeFileSync(file, JSON.stringify(s, null, 2) + '\n');
+      const ok = ((s.okRate ?? 0) * 100).toFixed(1);
+      const med = ((s.allMs?.med ?? 0) / 1000).toFixed(1);
+      const hit = db?.technique ? Math.round((100 * db.cached) / db.technique) : 0;
+      const msg = `${s.requests} запросов от ${s.vus} пользователей: успешно ${ok}%, ответ в среднем за ${med} с (из них ~3 с — заглушка ИИ). Из кэша: ${hit}% вопросов «Подстроить под меня».`;
+      if (r.code !== 0 && !s.thresholdsPassed) throw new HumanError(`Сервер не выдержал: ${msg}`);
+      return `Готово ✅ ${msg}`;
+    });
+  },
+
   /** Токен Expo (для сборки Android-приложения). Хранится только на этом компьютере (local-state.json, не в git). */
   async saveExpoToken({ token }) {
     token = cleanKey(token);
@@ -1269,7 +1330,28 @@ async function supa(args, log, timeoutMs) {
   return r;
 }
 
-/** Секреты передаются через временный файл (не через командную строку) и сразу удаляются. */
+/** Portable k6 in C:\Users\<user>\tools\k6\<version>\k6.exe (or on PATH elsewhere). */
+function findK6() {
+  const base = path.join(os.homedir(), 'tools', 'k6');
+  if (fs.existsSync(base)) {
+    for (const d of fs.readdirSync(base).sort().reverse()) {
+      const exe = path.join(base, d, process.platform === 'win32' ? 'k6.exe' : 'k6');
+      if (fs.existsSync(exe)) return exe;
+    }
+  }
+  return null;
+}
+
+/** Last load-test result (load/results/summary.json), for the panel card. */
+function loadResult() {
+  try {
+    const s = JSON.parse(fs.readFileSync(path.join(ROOT, 'load', 'results', 'summary.json'), 'utf8'));
+    return { when: s.when, requests: s.requests, okRate: s.okRate, medMs: s.allMs?.med ?? null };
+  } catch {
+    return null;
+  }
+}
+
 /** Сколько ответов исследования уже собрано (research/results/progress.json пишет run-eval.ts). */
 function researchProgress() {
   try {
@@ -1280,6 +1362,7 @@ function researchProgress() {
   }
 }
 
+/** Секреты передаются через временный файл (не через командную строку) и сразу удаляются. */
 async function setSecrets(vars, log) {
   const ref = requireProject();
   const tmp = path.join(os.tmpdir(), `homefit-secrets-${randomBytes(6).toString('hex')}.env`);

@@ -30,6 +30,11 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npm run typecheck
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type check the AI server (Deno)
+        run: deno check --node-modules-dir=none supabase/functions/ai-coach/index.ts
       - name: Formatting
         run: npm run format:check
       - name: Server exercise catalog is up to date

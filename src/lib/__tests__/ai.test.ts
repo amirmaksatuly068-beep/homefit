@@ -106,6 +106,14 @@ describe('chat', () => {
     expect(r.proposal).toBeNull();
   });
 
+  it('says the coach is busy (503: models overloaded or project budget used up), not "no connection"', async () => {
+    mockInvoke.mockResolvedValue(serverError(503));
+    const r = await sendChat([], 'привет', profile, [], plan);
+    expect(r.source).toBe('offline');
+    expect(r.text).toContain('Тренер сейчас занят');
+    expect(r.text).not.toContain('Не удалось связаться');
+  });
+
   it('falls back to the offline reference when the server is unreachable', async () => {
     mockInvoke.mockRejectedValue(new Error('Failed to fetch'));
     const r = await sendChat([], 'как делать подтягивания', profile, [], plan);
@@ -249,6 +257,20 @@ describe('technique adaptation', () => {
     mockInvoke.mockResolvedValue(serverError(429));
     const { notice } = await adaptTechnique('kb_swing', ['range'], '', profile, []);
     expect(notice).toContain('Лимит');
+  });
+
+  it('gives the offline variant with a "busy" notice when the coach is overloaded', async () => {
+    mockInvoke.mockResolvedValue(serverError(503));
+    const { variant, notice } = await adaptTechnique('kb_swing', ['range'], '', profile, []);
+    expect(variant!.source).toBe('offline');
+    expect(notice).toContain('занят');
+  });
+
+  it('a busy coach still gives a plan: the rule-based one', async () => {
+    mockInvoke.mockResolvedValue(serverError(503));
+    const r = await generatePlan(profile, []);
+    expect(r.source).toBe('rules');
+    expect(r.plan.length).toBeGreaterThan(0);
   });
 });
 
