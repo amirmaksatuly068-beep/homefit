@@ -102,6 +102,10 @@ begin
   if not blocked then raise exception 'RLS_TEST_FAIL: A wrote feedback in B''s name'; end if;
   checks := checks + 1;
 
+  -- public reviews: one the author agreed to show, one private
+  insert into public.app_feedback (user_id, rating, message, can_quote) values (a, 5, 'rls-public-A', true);
+  insert into public.app_feedback (user_id, rating, message, can_quote) values (a, 2, 'rls-private-A', false);
+
   -- statistics: write yes, read back no (not even own events)
   insert into public.events (anon_id, name, platform) values (gen_random_uuid(), 'app_open', 'web');
   blocked := false;
@@ -163,6 +167,28 @@ begin
   exception when others then blocked := true;
   end;
   if not blocked then raise exception 'RLS_TEST_FAIL: anonymous visitor wrote feedback'; end if;
+  checks := checks + 1;
+
+  -- anyone may read the public reviews, but only the ones their authors agreed to show
+  select count(*) into n from public.public_reviews where message = 'rls-public-A';
+  if n <> 1 then raise exception 'RLS_TEST_FAIL: a public review is not visible (%)', n; end if;
+  checks := checks + 1;
+  select count(*) into n from public.public_reviews where message = 'rls-private-A';
+  if n <> 0 then raise exception 'RLS_TEST_FAIL: a private review is visible to everyone'; end if;
+  checks := checks + 1;
+  blocked := false;
+  begin
+    perform user_id from public.public_reviews limit 1;
+  exception when others then blocked := true;
+  end;
+  if not blocked then raise exception 'RLS_TEST_FAIL: public reviews expose the user id'; end if;
+  checks := checks + 1;
+  blocked := false;
+  begin
+    select count(*) into n from public.app_feedback;
+  exception when others then blocked := true;
+  end;
+  if not blocked and n <> 0 then raise exception 'RLS_TEST_FAIL: anonymous visitor reads the feedback table'; end if;
   checks := checks + 1;
 
   insert into public.events (anon_id, name) values (gen_random_uuid(), 'app_open'); -- allowed: anonymous statistics

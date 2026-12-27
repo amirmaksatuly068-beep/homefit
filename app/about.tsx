@@ -159,6 +159,7 @@ export default function About() {
           style={{ marginTop: 12 }}
           onPress={() => router.push('/send-feedback')}
         />
+        <Button title={t('rv.open')} icon="star-outline" variant="ghost" style={{ marginTop: 8 }} onPress={() => router.push('/reviews')} />
       </Card>
 
       <P muted style={{ fontSize: 12, marginTop: 24, textAlign: 'center' }}>

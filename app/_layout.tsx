@@ -49,7 +49,7 @@ supabase?.auth.onAuthStateChange((event, session) => {
 });
 
 /** Страницы, которые можно открыть до анкеты: ссылка на чужую тренировку, вход в аккаунт, лендинг и отзыв. */
-const OPEN_WITHOUT_PROFILE = ['onboarding', 'import', 'account', 'about', 'send-feedback'];
+const OPEN_WITHOUT_PROFILE = ['onboarding', 'import', 'account', 'about', 'send-feedback', 'reviews'];
 
 export default function RootLayout() {
   const { t } = useT();
@@ -117,6 +117,7 @@ export default function RootLayout() {
             <Stack.Screen name="import" options={{ title: t('screen.import') }} />
             <Stack.Screen name="about" options={{ title: t('screen.about'), headerShown: false }} />
             <Stack.Screen name="send-feedback" options={{ title: t('screen.sendFeedback') }} />
+            <Stack.Screen name="reviews" options={{ title: t('screen.reviews') }} />
           </Stack>
         </View>
       </View>

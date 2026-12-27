@@ -260,6 +260,13 @@ export default function ProfileScreen() {
             onPress={() => router.push('/send-feedback')}
           />
           <Button
+            title={t('rv.open')}
+            variant="ghost"
+            icon="star-outline"
+            style={{ marginTop: 8 }}
+            onPress={() => router.push('/reviews')}
+          />
+          <Button
             title={t('screen.about')}
             variant="ghost"
             icon="information-circle-outline"

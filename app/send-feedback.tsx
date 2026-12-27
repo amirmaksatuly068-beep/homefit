@@ -40,6 +40,14 @@ export default function SendFeedback() {
           <P muted style={{ textAlign: 'center' }}>
             {t('fb.thanksText')}
           </P>
+          {canQuote ? (
+            <Button
+              title={t('rv.open')}
+              icon="star-outline"
+              style={{ marginTop: 12, alignSelf: 'stretch' }}
+              onPress={() => router.replace('/reviews')}
+            />
+          ) : null}
           <Button title={t('common.back')} variant="secondary" style={{ marginTop: 12, alignSelf: 'stretch' }} onPress={back} />
         </View>
       </Screen>
