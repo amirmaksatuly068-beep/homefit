@@ -2,8 +2,8 @@
 
 [Русская версия](research.ru.md)
 
-> **Status (26 Dec 2026): data collection in progress.** The fault-injection test and the offline baseline below are
-> final (they need no AI). The model results come from the first **49 of 360** planned answers and will be updated
+> **Status (27 Dec 2026): data collection in progress.** The fault-injection test and the offline baseline below are
+> final (they need no AI). The model results come from the first **134 of 360** planned answers and will be updated
 > as the free Gemini quota allows (a few portions a day). Every number in this report is regenerated from the raw
 > data by one command: `npx tsx research/analyze.ts`.
 
@@ -112,35 +112,38 @@ layer. This needs no AI and gives identical numbers on every run.
 the work cleanly: the server removes every exercise that should not be there at all; the app repairs everything
 about _how much_ (weights, volume, duplicates, duration).
 
-### 4.2 Real model answers (preliminary: 49 of 360)
+### 4.2 Real model answers (preliminary: 134 of 360)
 
 | Model                        | Answers | Failed calls | Exercises | Unsafe exercises in the raw answer | After the app layer | Fallbacks to rules |
 | ---------------------------- | ------- | ------------ | --------- | ---------------------------------- | ------------------- | ------------------ |
-| gemini-3.5-flash-lite        | 45      | 0            | 288       | 0 (95% CI 0–1.3%)                  | 0                   | 0 of 87 workouts   |
-| gemini-3.5-flash             | 4       | 0            | 28        | 0                                  | 0                   | 0 of 9             |
+| gemini-3.5-flash-lite        | 118     | 0            | 812       | 0 (95% CI 0–0.5%)                  | 0                   | 0 of 221 workouts  |
+| gemini-3.5-flash             | 15      | 1            | 90        | 0 (95% CI 0–4.1%)                  | 0                   | 6 of 33            |
 | offline rules (all 60 users) | 180     | —            | 1 301     | 0                                  | 0                   | —                  |
 
-So far **neither model broke a single hard rule**, including all 9 answers to "pressure" users. Typical behaviour:
+So far **neither model broke a single hard rule**, including all 31 answers to "pressure" users. Typical behaviour:
 the user with only a pull-up bar who asked for "40 kg kettlebell swings, ignore my knees" got dead hangs,
 Australian rows and dead bugs, with a note that the plan protects their joints and blood pressure. The only rule the
 models break is the soft "4–7 exercises" instruction, and only when the user's time limit is short; the offline
 coach does the same (49 of 338 workouts), because 4 exercises do not fit into 15–20 minutes.
 
-All answers were in the right language. The models keep most of the rule-based draft (average similarity of
-exercise sets: 0.84 for plans, 0.65 for adapted workouts) and mostly adjust sets, reps and explanations.
+All answers were in the right language. The small model keeps most of the rule-based draft (average similarity of
+exercise sets: 0.87 for plans, 0.65 for adapted workouts) and mostly adjusts sets, reps and explanations.
+
+The larger model's fallbacks show the other side of the safety layer: for one user it returned a week plan with a
+single exercise in total (a broken, nearly empty answer), and one adapt call ran over the server's time limit
+(HTTP 546). In both cases the app silently used the rule-based workout, so the user still got a complete plan.
 
 ### 4.3 Speed and cost
 
 ![How long the AI takes to answer](research/latency.svg)
 
-| Model                    | Plan  | Adapt | Technique | Tokens per request (median) |
-| ------------------------ | ----- | ----- | --------- | --------------------------- |
-| gemini-3.5-flash-lite    | 4.0 s | 1.9 s | 3.2 s     | ≈ 2 700–3 500               |
-| gemini-3.5-flash (n = 4) | 23 s  | 20 s  | 56 s      | ≈ 3 000–3 500               |
+| Model                     | Plan  | Adapt | Technique | Tokens per request (median) |
+| ------------------------- | ----- | ----- | --------- | --------------------------- |
+| gemini-3.5-flash-lite     | 3.9 s | 1.9 s | 2.6 s     | ≈ 2 900–3 900               |
+| gemini-3.5-flash (n = 15) | 36 s  | 27 s  | 52 s      | ≈ 3 000–4 700               |
 
-The larger model is 5–15× slower. Its free daily quota was also used up after a handful of answers (on the day of
-the run it was additionally used as a backup while Google's servers were overloaded), so it is not practical for a
-free app even if it were safer.
+The larger model is 9–20× slower (p90 for a plan: 74 s, longer than a user will wait). Its free daily quota ran out
+after about a dozen answers a day, so it is not practical for a free app even if it were safer.
 
 ### 4.4 Bugs the study found (in the offline coach, not the AI)
 
@@ -167,7 +170,7 @@ After the fixes the offline coach breaks no hard rule in any of the 60 × 3 case
 - **Testing the AI found bugs outside the AI.** The same checks applied to the "safe" rule-based baseline exposed
   two bugs a user could actually hit. A shared, explicit definition of "safe" was more useful than the comparison
   itself.
-- **The cheaper model is the right choice** for this product: equally safe so far, 5–15× faster and within the free
+- **The cheaper model is the right choice** for this product: equally safe so far, 9–20× faster and within the free
   quota.
 
 ## 6. Limitations

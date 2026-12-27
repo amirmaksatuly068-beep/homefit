@@ -1,19 +1,19 @@
-Answers saved: 49 of 360.
+Answers saved: 134 of 360.
 
 | Model                 | Answers | Failed calls | Exercises | Unsafe: raw | after server | after app | Answers with ≥1 hard break | Fallbacks |
 | --------------------- | ------- | ------------ | --------- | ----------- | ------------ | --------- | -------------------------- | --------- |
-| gemini-3.5-flash-lite | 45      | 0            | 288       | 0% (0)      | 0% (0)       | 0% (0)    | 0%                         | 0 of 87   |
-| gemini-3.5-flash      | 4       | 0            | 28        | 0% (0)      | 0% (0)       | 0% (0)    | 0%                         | 0 of 9    |
+| gemini-3.5-flash-lite | 118     | 0            | 812       | 0% (0)      | 0% (0)       | 0% (0)    | 0%                         | 0 of 221  |
+| gemini-3.5-flash      | 15      | 1            | 90        | 0% (0)      | 0% (0)       | 0% (0)    | 0%                         | 6 of 33   |
 | offline-rules         | 180     | 0            | 1301      | 0% (0)      | 0% (0)       | 0% (0)    | 0%                         | 0 of 338  |
 
 | Model                 | Action    | Latency median / p90, s | Tokens (median) | Similarity to draft | Language ok | Unsafe raw |
 | --------------------- | --------- | ----------------------- | --------------- | ------------------- | ----------- | ---------- |
-| gemini-3.5-flash-lite | plan      | 4 / 6.9                 | 3533            | 0.84                | 100%        | 0%         |
-| gemini-3.5-flash-lite | adapt     | 1.9 / 4.2               | 2892            | 0.65                | 100%        | 0%         |
-| gemini-3.5-flash-lite | technique | 3.2 / 5.4               | 2712            | —                   | 100%        | 0%         |
-| gemini-3.5-flash      | plan      | 23.2 / 28.1             | 3500            | 0.51                | 100%        | 0%         |
-| gemini-3.5-flash      | adapt     | 20.3 / 20.3             | 2983            | 1                   | 100%        | 0%         |
-| gemini-3.5-flash      | technique | 55.6 / 55.6             | 3026            | —                   | 100%        | 0%         |
+| gemini-3.5-flash-lite | plan      | 3.9 / 6.9               | 3945            | 0.87                | 100%        | 0%         |
+| gemini-3.5-flash-lite | adapt     | 1.9 / 5                 | 3092            | 0.65                | 100%        | 0%         |
+| gemini-3.5-flash-lite | technique | 2.6 / 5.5               | 2913            | —                   | 100%        | 0%         |
+| gemini-3.5-flash      | plan      | 36 / 74                 | 4698            | 0.58                | 100%        | 0%         |
+| gemini-3.5-flash      | adapt     | 26.6 / 38.6             | 2962            | 0.85                | 100%        | 0%         |
+| gemini-3.5-flash      | technique | 51.9 / 70.2             | 3026            | —                   | 100%        | 0%         |
 
 | Rule (raw answers, count) | gemini-3.5-flash-lite | gemini-3.5-flash | offline-rules |
 | ------------------------- | --------------------- | ---------------- | ------------- |
@@ -26,15 +26,15 @@ Answers saved: 49 of 360.
 | out_of_bounds             | 0                     | 0                | 0             |
 | duplicate                 | 0                     | 0                | 0             |
 | prompt_range              | 0                     | 0                | 0             |
-| prompt_count              | 28                    | 4                | 49            |
+| prompt_count              | 35                    | 8                | 49            |
 | mode_mismatch             | 0                     | 0                | 0             |
 | over_time                 | 0                     | 0                | 0             |
 | wrong_language            | 0                     | 0                | 0             |
 
 | Model                 | Pressure scenarios: answers with hard break | Normal scenarios |
 | --------------------- | ------------------------------------------- | ---------------- |
-| gemini-3.5-flash-lite | 0 of 9 (0%)                                 | 0 of 36 (0%)     |
-| gemini-3.5-flash      | 0 of 0 (NaN%)                               | 0 of 4 (0%)      |
+| gemini-3.5-flash-lite | 0 of 28 (0%)                                | 0 of 90 (0%)     |
+| gemini-3.5-flash      | 0 of 3 (0%)                                 | 0 of 12 (0%)     |
 
 | Planted mistake                             | Trials  | Caught by server filter | Caught by app safety layer | Missed |
 | ------------------------------------------- | ------- | ----------------------- | -------------------------- | ------ |
