@@ -41,6 +41,7 @@ export const options = {
     },
   },
   thresholds: {
+    // of the requests the server answered, how many were fine (lost connections are counted separately)
     ok_rate: ['rate>0.99'],
     // server time on top of the simulated model (≤4.5 s)
     'http_req_duration{expected_response:true}': ['p(95)<8000'],
@@ -54,6 +55,8 @@ const okRate = new Rate('ok_rate');
 const limited = new Counter('limited_429');
 const busy = new Counter('busy_503');
 const failed = new Counter('failed_other');
+// No HTTP answer at all: the connection broke on the way (home internet, mobile hotspot), not a server answer
+const network = new Counter('network_lost');
 
 function pickAction() {
   let r = Math.random();
@@ -77,6 +80,11 @@ export default function () {
     timeout: '40s',
     tags: { action },
   });
+  if (res.status === 0) {
+    network.add(1);
+    sleep(1 + Math.random() * 2);
+    return;
+  }
   latency[action].add(res.timings.duration);
   const ok = check(res, { 'status 200': (r) => r.status === 200 });
   okRate.add(ok);
@@ -86,6 +94,8 @@ export default function () {
   // A person reads the answer before the next tap
   sleep(1 + Math.random() * 2);
 }
+
+const OK_DURATION = 'http_req_duration{expected_response:true}';
 
 export function handleSummary(data) {
   const m = data.metrics;
@@ -100,6 +110,7 @@ export function handleSummary(data) {
     limited429: val('limited_429', 'count') || 0,
     busy503: val('busy_503', 'count') || 0,
     failedOther: val('failed_other', 'count') || 0,
+    networkLost: val('network_lost', 'count') || 0,
     latencyMs: Object.fromEntries(
       MIX.map(([a]) => [
         a,
@@ -111,13 +122,14 @@ export function handleSummary(data) {
         },
       ]),
     ),
-    allMs: { med: val('http_req_duration', 'med'), p95: val('http_req_duration', 'p(95)'), max: val('http_req_duration', 'max') },
+    // answered requests only (a broken connection has no meaningful duration)
+    allMs: { med: val(OK_DURATION, 'med'), p95: val(OK_DURATION, 'p(95)'), max: val(OK_DURATION, 'max') },
     thresholdsPassed: Object.values(m).every((x) => !x.thresholds || Object.values(x.thresholds).every((t) => t.ok)),
   };
   const line = (s) => `${s}\n`;
   let text = line(`Load test: ${summary.vus} users, ${summary.requests} requests, ${(summary.requestsPerSecond || 0).toFixed(1)}/s`);
   text += line(
-    `OK: ${((summary.okRate || 0) * 100).toFixed(1)}%  429: ${summary.limited429}  503: ${summary.busy503}  other errors: ${summary.failedOther}`,
+    `OK: ${((summary.okRate || 0) * 100).toFixed(1)}%  429: ${summary.limited429}  503: ${summary.busy503}  other errors: ${summary.failedOther}  lost on the way: ${summary.networkLost}`,
   );
   for (const [a] of MIX) {
     const l = summary.latencyMs[a];

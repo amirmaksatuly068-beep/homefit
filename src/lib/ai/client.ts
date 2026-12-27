@@ -21,7 +21,12 @@ export async function callCoach<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('offline');
   const uid = await ensureSession();
   if (!uid) throw new Error('no-session');
-  const { data, error } = await withTimeout(supabase.functions.invoke('ai-coach', { body: { ...body, lang: getLang() } }), AI_TIMEOUT_MS);
+  const client = supabase;
+  const invoke = () => withTimeout(client.functions.invoke('ai-coach', { body: { ...body, lang: getLang() } }), AI_TIMEOUT_MS);
+  let { data, error } = await invoke();
+  // The connection broke before any answer (flaky mobile internet: the load test lost ~7% this way): try once more.
+  // A server answer, even an error, is never retried, so the daily limit is not spent twice on it.
+  if (error && (error as Error).name === 'FunctionsFetchError') ({ data, error } = await invoke());
   if (error) {
     // Ответ сервера с ошибкой: достаём код, чтобы отличить «лимит исчерпан» и «тренер занят» от «нет связи»
     const ctx = (error as { context?: Response }).context;

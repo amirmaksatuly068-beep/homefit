@@ -1004,7 +1004,8 @@ const actions = {
       const ok = ((s.okRate ?? 0) * 100).toFixed(1);
       const med = ((s.allMs?.med ?? 0) / 1000).toFixed(1);
       const hit = db?.technique ? Math.round((100 * db.cached) / db.technique) : 0;
-      const msg = `${s.requests} запросов от ${s.vus} пользователей: успешно ${ok}%, ответ в среднем за ${med} с (из них ~3 с — заглушка ИИ). Из кэша: ${hit}% вопросов «Подстроить под меня».`;
+      const lost = s.networkLost ? ` ${s.networkLost} запросов потерялись по дороге (обрыв интернета у тебя, сервер тут ни при чём).` : '';
+      const msg = `${s.requests} запросов от ${s.vus} пользователей: сервер ответил правильно на ${ok}%, в среднем за ${med} с (из них ~3 с — заглушка ИИ).${lost} Из кэша: ${hit}% вопросов «Подстроить под меня».`;
       if (r.code !== 0 && !s.thresholdsPassed) throw new HumanError(`Сервер не выдержал: ${msg}`);
       return `Готово ✅ ${msg}`;
     });

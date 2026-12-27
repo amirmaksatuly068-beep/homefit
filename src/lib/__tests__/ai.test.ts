@@ -114,6 +114,20 @@ describe('chat', () => {
     expect(r.text).not.toContain('Не удалось связаться');
   });
 
+  it('retries once when the connection breaks before any answer, but never after a server answer', async () => {
+    const lost = { data: null, error: Object.assign(new Error('Failed to send a request'), { name: 'FunctionsFetchError' }) };
+    mockInvoke.mockReset();
+    mockInvoke.mockResolvedValueOnce(lost).mockResolvedValueOnce({ data: { reply: 'Привет!', changes: [] }, error: null });
+    const r = await sendChat([], 'привет', profile, [], plan);
+    expect(r.source).toBe('ai');
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
+
+    mockInvoke.mockReset();
+    mockInvoke.mockResolvedValue(serverError(502));
+    await sendChat([], 'привет', profile, [], plan);
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to the offline reference when the server is unreachable', async () => {
     mockInvoke.mockRejectedValue(new Error('Failed to fetch'));
     const r = await sendChat([], 'как делать подтягивания', profile, [], plan);

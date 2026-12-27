@@ -49,7 +49,30 @@ journal all run for real. Afterwards the panel deletes every row the test wrote.
 
 <!-- load-results -->
 
-_Results: pending (the test runs against the live server after the Stage 7 database migration)._
+Run on 27 Dec 2026 (`load/results/summary.json`), 50 users, 60 s at full load:
+
+| Measured                         | Result                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| Requests                         | 814 (7.8 per second)                                                         |
+| Answered correctly by the server | **100%** of the 754 answers that arrived; 0 limit errors, 0 "busy", 0 errors |
+| Time per request                 | median 3.4 s, p95 4.7 s, max 5.9 s                                           |
+| …of which the mock model         | 1.5–4.5 s (median 3.0 s), so the server's own work is ≈ 0.3–0.4 s            |
+| AI journal                       | 762 rows written, 0 failures (all deleted after the test)                    |
+| Lost on the way                  | 60 (7.4%): the connection was reset between the home computer and Supabase   |
+| Technique answers from the cache | 11 of 260 (4%)                                                               |
+
+What this shows:
+
+- **The server is not the bottleneck at this size.** 7.8 requests per second is ≈ 2.4× the estimated peak of
+  100 000 users (section 4), and the server added only a few hundred milliseconds on top of the model's time. The
+  per-user and project counters (`ai_take`, one shared row) did not slow anything down.
+- **Lost connections are a network problem, and the app now copes with them.** The test ran over a mobile
+  hotspot; 60 requests were lost twice in a row, 8 of them after the server had already answered. Real users are
+  often on mobile internet too, so the app now retries once when a connection breaks before any answer (a server
+  answer, even an error, is never retried, so the daily limit is not spent twice).
+- **The low cache rate comes from the test data.** 18 of the 20 test users' technique questions contain a note
+  they wrote ("my knee hurts…"), and such requests are never cached on purpose. With real users the rate depends on
+  how many leave the note empty; the journal marks cached answers (`response.cached`), so it can be measured.
 
 <!-- /load-results -->
 
